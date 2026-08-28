@@ -59,7 +59,8 @@ export class Annotations {
     this.items = [];
     this.slots = [];
     this.enabled = true;
-    this.density = 'key';               // 'off' | 'key' | 'all'
+    // OFF by default. The floor argues for itself; callouts are opt-in (N).
+    this.density = 'off';               // 'off' | 'key' | 'all'
     /** World-space regions the cards must not cover — see _layout(). */
     this.keepClear = [];
     this._v = new Vector3();

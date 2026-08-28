@@ -2,15 +2,17 @@
  * Troupe — the humanoids on the floor, and the language each one is working in.
  *
  * Assignment rules, all data-driven:
- *   * a zone gets as many humanoids as Layout allocated it, from its package
- *   * clips come from Dataset.spread(), which walks the package's movement-type
- *     buckets, so no two neighbours are doing the same thing
- *   * languages are dealt round-robin across the languages the corpus actually
- *     has, so every language is visibly in play at once
+ *   * one column per language the corpus records
+ *   * every humanoid in a column carries a clip CAPTIONED IN THAT LANGUAGE,
+ *     and no clip is used twice anywhere on the floor — with forty per column
+ *     that is two hundred distinct motions running at once
+ *   * clips are dealt across motion categories so a column is not forty
+ *     variations of one thing, which is what made the old floor read as though
+ *     every robot were doing the same move
  */
 import { Group } from 'three';
 import { Humanoid } from './Humanoid.js';
-import { stagesFor } from '../world/Layout.js';
+import { stageForSlot } from '../world/LanguageLayout.js';
 import { rng } from '../motion/Pose.js';
 import { InstancedField } from './InstancedField.js';
 import { ContactShadows } from '../render/ContactShadows.js';
@@ -29,33 +31,28 @@ export class Troupe {
   }
 
   async build() {
-    const langs = this.dataset.languages.map((l) => l.id);
-    const capacity = this.layout.totalHumanoids;
+    const capacity = this.layout.total;
     this.field = new InstancedField(this.model.templateMeshes(), this.model.templateMeshesLod(), capacity);
     this.group.add(this.field.group);
     this.contacts = new ContactShadows(capacity);
     this.group.add(this.contacts.object);
     let n = 0;
-    for (const zone of this.layout.zones) {
-      const rnd = rng(0x9e37 + zone.index * 7919);
-      const stages = stagesFor(zone, zone.humanoids, rnd);
-      const clips = this.dataset.spread(zone.name, zone.humanoids, zone.index);
+    for (const column of this.layout.columns) {
+      const rnd = rng(0x9e37 + column.index * 7919);
+      const clips = this._clipsFor(column.id, column.count);
       const list = [];
-      for (let i = 0; i < zone.humanoids; i++) {
-        const clip = clips[i % Math.max(1, clips.length)];
+      for (let i = 0; i < column.count; i++) {
+        const clip = clips[i];
         if (!clip) continue;
         const instance = this.model.instantiate();
         const h = new Humanoid({
-          id: `G1-${String(++n).padStart(2, '0')}`,
+          id: `G1-${String(++n).padStart(3, '0')}`,
           index: n - 1,
-          zone,
-          stage: stages[i],
+          zone: column,
+          stage: stageForSlot(column, column.slots[i], i, rnd),
           instance,
           dataset: this.dataset,
-          // A clip is captioned in ONE language; condition the humanoid on
-          // that one rather than dealing languages round-robin and then
-          // reporting most of them as unavailable.
-          language: this.dataset.primaryLanguage(clip),
+          language: column.id,
         });
         h.setMotion(await this.library.load(clip));
         h.fieldIndex = this.field.add(instance.meshes);
@@ -63,9 +60,41 @@ export class Troupe {
         this.humanoids.push(h);
         list.push(h);
       }
-      this.byZone.set(zone.name, list);
+      this.byZone.set(column.name, list);
     }
     return this;
+  }
+
+  /**
+   * `count` clips captioned in `langId`, spread across motion categories and
+   * never repeating one already handed out. Dealing them in file order would
+   * put forty takes of the same category side by side.
+   */
+  _clipsFor(langId, count) {
+    this._used = this._used || new Set();
+    const pool = this.dataset.clips.filter((c) => this.dataset.primaryLanguage(c) === langId);
+    const byCat = new Map();
+    for (const c of pool) {
+      if (!byCat.has(c.package)) byCat.set(c.package, []);
+      byCat.get(c.package).push(c);
+    }
+    const cats = [...byCat.keys()].sort();
+    const out = [];
+    for (let round = 0; out.length < count && round < 64; round++) {
+      let progressed = false;
+      for (const cat of cats) {
+        const list = byCat.get(cat);
+        if (round >= list.length) continue;
+        const c = list[round];
+        if (this._used.has(c.id)) continue;
+        this._used.add(c.id);
+        out.push(c);
+        progressed = true;
+        if (out.length >= count) break;
+      }
+      if (!progressed) break;
+    }
+    return out;
   }
 
   get pickables() { return this.humanoids.map((h) => h.proxy); }

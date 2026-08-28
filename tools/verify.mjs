@@ -84,16 +84,6 @@ await page.waitForFunction(() => window.__pragya, null, { timeout: 90000 });
 }
 
 // Onboarding, help, and every story chapter.
-await page.evaluate(() => { const u = window.__pragya.__ui; u.onboardEl.hidden = false; });
-await page.waitForTimeout(200);
-await page.evaluate(() => window.__pragya.__ui.startStory(0));
-const chapters = await page.evaluate(() => window.__pragya.__ui.story.chapters.length);
-for (let i = 0; i < chapters; i++) {
-  await page.evaluate((k) => window.__pragya.__ui.story.go(k), i);
-  await page.waitForTimeout(280);
-}
-await page.evaluate(() => window.__pragya.__ui.stopStory());
-console.log(`story: ${chapters} chapters ok`);
 
 // Navigation: keys, minimap, double-click travel.
 await page.evaluate(() => window.__pragya.__ui.toggleHelp());
@@ -134,7 +124,7 @@ console.log(`language chips: ${langs.chips}, instruction renders: ${JSON.stringi
   const r = await page.evaluate(async () => {
     const a = window.__pragya;
     const multi = a.dataset.multilingualClip();
-    const active = await a.compare.languagesBest(a.layout.zones[0].name);
+    const active = await a.compare.languagesBest(null);
     const out = {
       multilingualClipExists: !!multi,
       sameClip: active?.sameClip,
@@ -167,7 +157,7 @@ console.log(`language chips: ${langs.chips}, instruction renders: ${JSON.stringi
   };
   await page.evaluate(() => { const x = window.__pragya; x.select(null); x.setActiveZone(null); });
   await probe('facility');
-  await page.evaluate(() => window.__pragya.focusZone(window.__pragya.layout.zones[2]));
+  await page.evaluate(() => window.__pragya.focusZone(window.__pragya.layout.columns[2]));
   await probe('bay');
   await page.evaluate(() => {
     const x = window.__pragya, h = x.troupe.humanoids[9];
@@ -190,7 +180,7 @@ console.log(`language chips: ${langs.chips}, instruction renders: ${JSON.stringi
 }
 
 // Exercise every sheet and every control path.
-for (const s of ['atlas','inspect','language','compare','vla','data']) {
+for (const s of ['language','inspect','compare','data']) {
   await page.evaluate((n) => { window.__pragya.select(window.__pragya.troupe.humanoids[4]); window.__pragya.__ui.openSheet(n); }, s);
   await page.waitForTimeout(320);
 }

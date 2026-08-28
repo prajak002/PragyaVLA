@@ -128,9 +128,9 @@ export function meshAlphaTexture(size = 256, cell = 32, wire = 3) {
  * The PRAGYA arena carpet. Woven, not printed: the weave is drawn at the
  * physical scale of the mat so the roughness map has something real to vary.
  */
-export function carpetTextures(size = 2048, { title = 'PRAGYA', sub = 'VISION · LANGUAGE · ACTION', footer = '', mark: mark0 = null } = {}) {
+export function carpetTextures(size = 2048, { title = 'PRAGYA', sub = 'VISION · LANGUAGE · ACTION', footer = '', mark: mark0 = null, base = null } = {}) {
   const [c, x] = canvas(size, size);
-  x.fillStyle = PALETTE.carpet; x.fillRect(0, 0, size, size);
+  x.fillStyle = base || PALETTE.carpet; x.fillRect(0, 0, size, size);
 
   // Weave: alternating warp/weft blocks, 6 px ~ 1 cm at a 14 m mat.
   x.globalAlpha = 0.06;

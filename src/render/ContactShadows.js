@@ -24,9 +24,9 @@ function blobTexture(size = 128) {
   const x = c.getContext('2d');
   const g = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   // Tight, dark core with a long soft tail — a contact patch, not a drop shadow.
-  g.addColorStop(0, 'rgba(0,0,0,0.80)');
-  g.addColorStop(0.30, 'rgba(0,0,0,0.42)');
-  g.addColorStop(0.62, 'rgba(0,0,0,0.13)');
+  g.addColorStop(0, 'rgba(0,0,0,0.62)');
+  g.addColorStop(0.28, 'rgba(0,0,0,0.34)');
+  g.addColorStop(0.60, 'rgba(0,0,0,0.11)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = g;
   x.fillRect(0, 0, size, size);
@@ -41,7 +41,7 @@ export class ContactShadows {
     this.mesh = new InstancedMesh(
       new PlaneGeometry(1, 1),
       new MeshBasicMaterial({
-        map: blobTexture(), transparent: true, opacity: 0.85,
+        map: blobTexture(), transparent: true, opacity: 0.72,
         depthWrite: false, blending: NormalBlending, color: 0x000000,
         side: DoubleSide,
       }),

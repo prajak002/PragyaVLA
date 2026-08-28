@@ -57,10 +57,8 @@ export class CompareStage {
    * Putting it on a pylon bearing photographs the pylon: at the distance the
    * row needs, one stands exactly between the camera and the robots.
    */
-  get bearing() {
-    const zones = this.app.layout.zones;
-    return zones[0].angle + Math.PI / zones.length;
-  }
+  /** The row stands on the carpet, facing the default camera. */
+  get bearing() { return -Math.PI / 2; }
 
   _place(list) {
     const b = this.bearing;
@@ -87,7 +85,7 @@ export class CompareStage {
       await this.app.troupe.assign(h, clips[i]);
       h.t = 0;
       h.setPlate(clips[i].semanticAction.replace(/_/g, ' '), clips[i].package,
-        this.app.layout.zones.find((z) => z.name === clips[i].package)?.accent);
+        this.app.layout.columns.find((c) => c.id === this.app.dataset.primaryLanguage(clips[i]))?.accent);
       entries.push({ humanoid: h, clip: clips[i] });
     }
     this.active = { kind: 'motions', entries, clips };

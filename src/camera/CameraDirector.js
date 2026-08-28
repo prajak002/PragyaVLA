@@ -76,28 +76,22 @@ export class CameraDirector {
     const put = (key, pos, tgt, fov = 42, label = key) => {
       p[key] = { key, label, position: new Vector3(...pos), target: new Vector3(...tgt), fov };
     };
-    // Every framing is INSIDE the hall. A camera above the roof line looks
-    // through the truss and reads as a cutaway, not as a room.
-    put('GLOBAL_OVERVIEW', [0, 12.8, 51], [0, 2.4, -3], 52, 'Global overview');
-    put('ARENA', [0, 11, 38], [0, 2.6, 0], 44, 'Arena');
-    put('MOTION_ATLAS', [0, 8.4, 22], [0, 3.6, 0], 46, 'Motion Atlas');
-    put('VLA_CORE', [6.4, 6.6, 15.4], [0, 4.6, 0], 44, 'VLA Core');
-    put('ENTRY', [0, 1.85, 47], [0, 1.9, 18], 56, 'Entry');
-    put('GALLERY', [-40, 8.4, 40], [0, 2.4, 0], 40, 'Observation gallery');
-    put('CARPET', [0, 15.5, 0.01], [0, 0.2, 0], 58, 'Arena floor');
+    const midZ = layout.columns[0].slots[0].z + layout.columns[0].depth / 2;
+    const backZ = layout.spanZ;
 
-    for (const z of layout.zones) {
-      // Look OUTWARD from the arena across the pad, so the zone's sign stands
-      // behind its performers. Framing it from behind put the camera on the
-      // sign's blind side and the bay lost its label.
-      const near = z.center.clone().multiplyScalar(0.58);
-      put(`ZONE_${z.id.toUpperCase()}`,
-        [near.x, 7.0, near.z],
-        [z.center.x, 1.60, z.center.z], 44, z.name);
-      const low = z.center.clone().multiplyScalar(0.70);
-      put(`ZONE_${z.id.toUpperCase()}_LOW`,
-        [low.x, 1.85, low.z],
-        [z.center.x, 1.10, z.center.z], 55, `${z.name} · floor`);
+    // Straight down the columns, carpet in the foreground — the hero framing.
+    put('GLOBAL_OVERVIEW', [0, 5.6, -20.0], [0, 1.2, midZ - 1], 48, 'Overview');
+    put('WIDE', [0, 9.0, -28.0], [0, 1.1, midZ + 1], 46, 'Wide');
+    put('CARPET', [0, 3.4, -12.0], [0, 0.55, 2.5], 48, 'PRAGYA carpet');
+    put('ACROSS', [layout.spanX * 0.52, 2.6, midZ], [0, 1.1, midZ], 38, 'Across the floor');
+    put('BEHIND', [0, 3.6, backZ + 9], [0, 1.1, midZ], 42, 'From behind');
+    put('LOW', [0, 1.25, -6.5], [0, 1.15, midZ - 3], 52, 'Floor level');
+
+    // One per language column, looking along its lane.
+    for (const c of layout.columns) {
+      put(`LANG_${c.id.toUpperCase()}`,
+        [c.centerX, 2.15, c.slots[0].z - 6.2],
+        [c.centerX, 1.1, c.slots[0].z + c.depth * 0.6], 40, c.name);
     }
     return p;
   }

@@ -15,15 +15,16 @@ import { spawn } from 'node:child_process';
 const CASES = {
   wide:    `a.select(null);a.director.flyToPreset('GLOBAL_OVERVIEW',{duration:0.01});`,
   arena:   `a.select(null);a.director.flyToPreset('ARENA',{duration:0.01});`,
-  zone:    `a.select(a.troupe.humanoids[4]);a.director.flyToPreset('ZONE_LOCOMOTION',{duration:0.01});`,
+  column:  `const c=a.layout.columns[1];a.setActiveZone(c);a.director.flyToPreset('LANG_'+c.id.toUpperCase(),{duration:0.01});`,
   closeup: `const h=a.troupe.humanoids[4];a.select(h);a.director.flyTo(a.director.humanoidFraming(h),{duration:0.01});`,
-  compare: `a.compare.languagesBest(a.layout.zones[0].name).then(()=>a.director.flyTo(a.compare.framing(),{duration:0.01}));`,
-  core:    `a.select(a.troupe.humanoids[4]);a.director.flyToPreset('VLA_CORE',{duration:0.01});`,
+  compare: `a.compare.languagesBest(null).then(()=>a.director.flyTo(a.compare.framing(),{duration:0.01}));`,
+  wideHigh:`a.select(a.troupe.humanoids[4]);a.director.flyToPreset('WIDE',{duration:0.01});`,
   // The _LOW presets stand near the floor looking ACROSS the hall rather than
   // down into a bay, so they see much further and were not represented here.
-  bayLow:  `const z=a.layout.zones[2];a.setActiveZone(z);a.director.flyToPreset('ZONE_'+z.id.toUpperCase()+'_LOW',{duration:0.01});`,
-  entry:   `a.select(null);a.director.flyToPreset('ENTRY',{duration:0.01});`,
-  gallery: `a.select(null);a.director.flyToPreset('GALLERY',{duration:0.01});`,
+  low:     `a.select(null);a.director.flyToPreset('LOW',{duration:0.01});`,
+  across:  `a.select(null);a.director.flyToPreset('ACROSS',{duration:0.01});`,
+  behind:  `a.select(null);a.director.flyToPreset('BEHIND',{duration:0.01});`,
+  carpet:  `a.select(null);a.director.flyToPreset('CARPET',{duration:0.01});`,
 };
 const only = process.argv[2];
 const names = only ? [only] : Object.keys(CASES);

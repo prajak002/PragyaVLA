@@ -10,7 +10,6 @@
 import { PROVENANCE } from '../motion/MotionLibrary.js';
 import { PLAYBACK_FPS } from '../data/Dataset.js';
 import { AutoTour } from '../camera/AutoTour.js';
-import { Story } from './Story.js';
 import { Minimap } from './Minimap.js';
 
 const el = (tag, props = {}, ...kids) => {
@@ -38,7 +37,6 @@ export class UI {
     this.root = root;
     this.sheet = null;
     this.tour = new AutoTour(app);
-    this.story = new Story(app);
     this.minimap = new Minimap(app, { onHint: (t) => this.hint(t) });
     this._acc = 0;
     this._mapAcc = 0;
@@ -47,8 +45,7 @@ export class UI {
   mount() {
     const app = this.app;
     this.root.append(this._brand(), this._stats(), this._bar(), this._sheetEl(), this._timeline(),
-      this._tourCaption(), this._bars(), this._minimapEl(), this._hintBar(), this._storyPanel(),
-      this._help(), this._onboarding());
+      this._tourCaption(), this._bars(), this._minimapEl(), this._hintBar(), this._help());
 
     app.on('select', (h) => {
       this.renderSheet(); this.renderTimeline();
@@ -66,15 +63,11 @@ export class UI {
     app.on('frame', (dt) => this._frame(dt));
     app.navigator.onHint = (t) => this.hint(t);
 
-    this.story.onChange = (c, i, n) => this._renderStory(c, i, n);
-
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       if (e.key === '?' || (e.key === '/' && e.shiftKey)) { this.toggleHelp(); e.preventDefault(); }
-      else if (e.code === 'Space' && this.story.active) { this.story.next(); e.preventDefault(); }
-      else if (e.code === 'Backspace' && this.story.active) { this.story.back(); e.preventDefault(); }
       else if (e.code === 'KeyH') this.toggleHelp();
       else if (e.code === 'KeyM') this.mapEl.classList.toggle('hidden');
       else if (e.code === 'KeyN') this.cycleAnnotations();
@@ -89,11 +82,7 @@ export class UI {
 
     this.barButtons.notes.setAttribute('aria-pressed', 'true');
     this.barButtons.notes.textContent = 'Notes ·';
-    this.hint('Click a humanoid or a bay · drag to orbit · WASD to fly · ? for controls');
-    // Onboarding on first visit only; after that, straight into the room.
-    let seen = false;
-    try { seen = localStorage.getItem('pragya.seen') === '1'; } catch { /* private mode */ }
-    if (seen) { this.onboardEl.hidden = true; this.openSheet('atlas'); }
+    this.hint('200 motions · 5 languages · click any robot to read its instruction · ? for controls');
     return this;
   }
 
@@ -120,58 +109,6 @@ export class UI {
     this._hintT = setTimeout(() => this.hintEl.classList.add('fade'), 5200);
   }
 
-  // ---------------------------------------------------------------- story
-  _storyPanel() {
-    this.storyTitle = el('h3', {});
-    this.storyBody = el('div', { class: 'story-body' });
-    this.storyRail = el('div', { class: 'story-rail' });
-    this.storyStep = el('span', { class: 'story-step' });
-    this.storyNext = el('button', { class: 'primary', type: 'button', text: 'Next',
-      onclick: () => this.story.next() });
-    this.storyEl = el('div', { class: 'story', hidden: true },
-      el('div', { class: 'story-head' }, this.storyStep,
-        el('button', { class: 'x', type: 'button', text: 'Skip', onclick: () => this.stopStory() })),
-      this.storyTitle, this.storyBody, this.storyRail,
-      el('div', { class: 'story-ctl' },
-        el('button', { type: 'button', text: 'Back', onclick: () => this.story.back() }),
-        this.storyNext));
-    return this.storyEl;
-  }
-
-  startStory(at = 0) {
-    // Starting the story from anywhere (the bar, a keypress, the harness) must
-    // clear the way, including an onboarding card that is still up.
-    this._dismissOnboard();
-    this.helpEl.hidden = true;
-    this.closeSheet();
-    this.stopTour();
-    this.storyEl.hidden = false;
-    document.body.classList.add('storytelling');
-    this.story.start(at);
-  }
-
-  stopStory() {
-    this.story.stop();
-    this.storyEl.hidden = true;
-    document.body.classList.remove('storytelling');
-    this.barButtons.story.setAttribute('aria-pressed', 'false');
-    this.hint('Exploring freely · press ? for controls');
-  }
-
-  _renderStory(c, i, n) {
-    if (!c) { this.storyEl.hidden = true; document.body.classList.remove('storytelling'); return; }
-    this.storyStep.textContent = `CHAPTER ${i + 1} OF ${n}`;
-    this.storyTitle.textContent = c.title;
-    this.storyBody.replaceChildren(...c.body.map((t) => el('p', { text: t })));
-    this.storyRail.replaceChildren(...Array.from({ length: n }, (_, k) => el('button', {
-      class: 'pip', type: 'button', 'aria-current': String(k === i),
-      title: `Chapter ${k + 1}`, onclick: () => this.story.go(k),
-    })));
-    this.storyNext.textContent = i === n - 1 ? 'Finish' : 'Next';
-    this.barButtons.story.setAttribute('aria-pressed', 'true');
-    if (c.hint) this.hint(c.hint);
-  }
-
   // ----------------------------------------------------------------- help
   _help() {
     const keys = [
@@ -183,7 +120,6 @@ export class UI {
       ['R', 'Reset to overview'], ['Esc', 'Clear selection'],
       ['Tab / ⇧Tab', 'Next / previous panel'],
       ['M', 'Toggle plan'], ['N', 'Annotation density'], ['?', 'This panel'],
-      ['Space', 'Next chapter (in the story)'],
     ];
     this.helpEl = el('div', { class: 'modal', hidden: true,
       onclick: (e) => { if (e.target === this.helpEl) this.toggleHelp(); } },
@@ -206,33 +142,6 @@ export class UI {
     this.hint(`${label} — press N to cycle`);
   }
 
-  // ----------------------------------------------------------- onboarding
-  _onboarding() {
-    const d = this.app.dataset;
-    const n = (x) => x.toLocaleString('en-US');
-    this.onboardEl = el('div', { class: 'modal onboard' },
-      el('div', { class: 'modal-box wide' },
-        el('div', { class: 'ob-mark', html: 'PRAGYA <span>VLA</span>' }),
-        el('p', { class: 'ob-lead', text:
-          `${this.app.troupe.humanoids.length} Unitree G1 humanoids, each executing one clip `
-          + `from a ${n(d.meta.rows)}-motion dataset, each carrying the instruction that clip `
-          + `was recorded with — in ${d.languages.length} languages.` }),
-        el('div', { class: 'ob-grid' },
-          el('div', {}, el('b', { text: 'Look' }), el('span', { text: 'Drag to orbit, right-drag to pan, scroll to zoom.' })),
-          el('div', {}, el('b', { text: 'Move' }), el('span', { text: `WASD to fly. Double-click the floor to travel. ${this.minimap.bayKeys} for bays.` })),
-          el('div', {}, el('b', { text: 'Ask' }), el('span', { text: 'Click any robot to see its instruction, action and motion source.' }))),
-        el('div', { class: 'ob-ctl' },
-          el('button', { class: 'primary', type: 'button', text: 'Take the guided story',
-            onclick: () => { this._dismissOnboard(); this.startStory(0); } }),
-          el('button', { type: 'button', text: 'Explore on my own',
-            onclick: () => { this._dismissOnboard(); this.openSheet('atlas'); } }))));
-    return this.onboardEl;
-  }
-
-  _dismissOnboard() {
-    this.onboardEl.hidden = true;
-    try { localStorage.setItem('pragya.seen', '1'); } catch { /* private mode */ }
-  }
 
   // ------------------------------------------------------------- chrome
   _brand() {
@@ -247,10 +156,8 @@ export class UI {
     const t = this.app.dataset.totals;
     const dl = el('dl', {},
       el('dt', { text: 'languages' }), el('dd', { text: String(t.languages) }),
-      el('dt', { text: 'packages' }), el('dd', { text: String(t.packages) }),
-      el('dt', { text: 'categories' }), el('dd', { text: String(t.categories) }),
-      el('dt', { text: 'motions' }), el('dd', { text: num(t.motions) }),
-      el('dt', { text: 'humanoids' }), el('dd', { text: String(this.app.troupe.humanoids.length) }));
+      el('dt', { text: 'on the floor' }), el('dd', { text: `${this.app.troupe.humanoids.length} motions` }),
+      el('dt', { text: 'corpus' }), el('dd', { text: `${num(t.motions)} clips` }));
     this.fpsEl = el('div', { class: 'fps', text: '— fps' });
     return el('div', { class: 'stats' }, dl, this.fpsEl);
   }
@@ -263,18 +170,16 @@ export class UI {
     this.barButtons = {};
     const bar = el('div', { class: 'bar' });
     const defs = [
-      ['story', 'Story', () => (this.story.active ? this.stopStory() : this.startStory(0))],
-      ['explore', 'Explore', () => { this.app.select(null); this.app.setActiveZone(null); this.app.compare.end(); this.app.director.flyToPreset('GLOBAL_OVERVIEW'); this.openSheet('atlas'); }],
-      ['atlas', 'Motion Atlas', () => { this.app.director.flyToPreset('MOTION_ATLAS'); this.openSheet('atlas'); }],
+      ['explore', 'Floor', () => { this.app.select(null); this.app.setActiveZone(null); this.app.compare.end(); this.app.director.flyToPreset('GLOBAL_OVERVIEW'); this.closeSheet(); }],
+      ['language', 'Languages', () => this.openSheet('language')],
       ['inspect', 'Inspect', () => this.openSheet('inspect')],
-      ['language', 'Language', () => this.openSheet('language')],
       ['compare', 'Compare', () => this.openSheet('compare')],
+      ['data', 'Data', () => this.openSheet('data')],
       ['skeleton', 'Skeleton', () => this.toggleSkeleton()],
       ['notes', 'Notes', () => this.cycleAnnotations()],
-      ['vla', 'VLA', () => { this.app.director.flyToPreset('VLA_CORE'); this.openSheet('vla'); }],
-      ['data', 'Data', () => this.openSheet('data')],
       ['tour', 'Auto Tour', () => (this.tour.running ? this.stopTour() : this.startTour())],
     ];
+
     for (const [k, l, fn] of defs) {
       const b = mk(k, l, fn);
       this.barButtons[k] = b;
@@ -375,11 +280,11 @@ export class UI {
   /**
    * Step through the panels with Tab / Shift-Tab.
    *
-   * Only the six that open a panel are in the ring — Story, Explore, Skeleton,
-   * Notes and Auto Tour are modes and toggles, not tabs, and cycling into them
-   * would start a film or reset the camera rather than show you something.
+   * Only the four that open a panel are in the ring — Floor, Skeleton, Notes
+   * and Auto Tour are modes and toggles, not tabs, and cycling into them would
+   * reset the camera or start a film rather than show you something.
    */
-  get sheetOrder() { return ['atlas', 'inspect', 'language', 'compare', 'vla', 'data']; }
+  get sheetOrder() { return ['language', 'inspect', 'compare', 'data']; }
 
   stepSheet(dir) {
     const order = this.sheetOrder;
@@ -400,8 +305,8 @@ export class UI {
   renderSheet() {
     if (!this.sheet) return;
     const fn = {
-      atlas: () => this._atlas(), inspect: () => this._inspect(), language: () => this._language(),
-      compare: () => this._compare(), vla: () => this._vla(), data: () => this._data(),
+      inspect: () => this._inspect(), language: () => this._language(),
+      compare: () => this._compare(), data: () => this._data(),
     }[this.sheet];
     if (!fn) return;
     this.sheetBody.replaceChildren();
@@ -409,55 +314,31 @@ export class UI {
     this.renderTimeline();
   }
 
-  // ---- Motion Atlas ----------------------------------------------------
-  _atlas() {
+  // ---- language index --------------------------------------------------
+  /** The five columns. Clicking one flies down its lane. */
+  _columnIndex(b) {
     const app = this.app;
-    this.sheetTitle.textContent = `Motion Atlas · ${app.dataset.packages.length} packages`;
-    const b = this.sheetBody;
-
-    b.append(el('div', { class: 'note info' },
-      `Zones are one per package present in the corpus. This data organises into `
-      + `${app.dataset.packages.length} packages and ${app.dataset.categories.length} categories; `
-      + `the facility is built from those, whatever they are.`));
-
-    for (const z of app.layout.zones) {
+    for (const c of app.layout.columns) {
       const item = el('button', {
         class: 'item', type: 'button',
-        'aria-current': String(app.activeZone?.name === z.name),
-        onclick: () => { app.focusZone(z); this.openSheet('atlas'); },
+        'aria-current': String(app.activeZone === c),
+        onclick: () => { app.focusZone(c); this.renderSheet(); },
       },
-        el('span', { class: 'n', text: num(z.count) }),
-        el('div', { class: 't', text: z.name }),
-        el('div', { class: 'm', text: `${z.categories.length} categories · ${z.humanoids} humanoids · ${z.facets.movement.slice(0, 3).map((m) => m.value).join(', ')}` }));
-      item.style.borderLeftColor = z.accent;
+        el('span', { class: 'n', text: String(c.count) }),
+        el('div', { class: 't', lang: c.id, text: `${c.nativeName} · ${c.name}` }),
+        el('div', { class: 'm', text: c.isSource ? 'source language' : 'recorded instructions' }));
+      item.style.borderLeftColor = c.accent;
       b.append(item);
-
-      if (app.activeZone?.name === z.name) {
-        const sub = el('div', { style: 'margin:2px 0 14px 12px' });
-        for (const c of z.categories) sub.append(row(c.name, num(c.count)));
-        const clips = app.dataset.clipsIn(z.name);
-        sub.append(section(`sampled clips · ${clips.length}`));
-        for (const clip of clips.slice(0, 16)) {
-          sub.append(el('button', {
-            class: 'item', type: 'button',
-            onclick: () => this._playClipInZone(z, clip),
-          },
-            el('div', { class: 't', text: clip.semanticAction.replace(/_/g, ' ') }),
-            el('div', { class: 'm', text: `${clip.movement || '—'} · ${clip.durationFrames} frames` })));
-        }
-        b.append(sub);
-      }
     }
   }
 
   async _playClipInZone(zone, clip) {
     const app = this.app;
-    const list = app.troupe.inZone(zone.name).filter((h) => !h.displaced);
-    const h = list[0];
+    const h = app.troupe.inZone(zone.name).filter((x) => !x.displaced)[0];
     if (!h) return;
     await app.troupe.assign(h, clip);
     app.select(h);
-    app.director.flyTo(app.director.humanoidFraming(h), { duration: 2.2 });
+    app.director.flyTo(app.director.humanoidFraming(h), { duration: 2.0 });
     this.openSheet('inspect');
   }
 
@@ -565,8 +446,10 @@ export class UI {
   _language() {
     const app = this.app;
     const h = app.selected;
-    this.sheetTitle.textContent = 'Cross-language comparison';
+    this.sheetTitle.textContent = `Languages · ${app.layout.columns.length} columns`;
     const b = this.sheetBody;
+    this._columnIndex(b);
+    b.append(section('coverage'));
     const multi = app.dataset.multilingualClip();
     b.append(el('div', { class: 'note info' },
       `The corpus carries ${app.dataset.languages.length} languages: `
@@ -580,7 +463,6 @@ export class UI {
           + 'languages — what can be compared is one take per language from the same '
           + 'category. The staging button below does that, and says so.'));
 
-    b.append(section('coverage across the corpus'));
     for (const l of app.dataset.languages) {
       b.append(row(`${l.nativeName} · ${l.name}`,
         `${num(l.coverage)} / ${num(app.dataset.meta.rows)}  ${(l.coverageRatio * 100).toFixed(2)}%`));
@@ -718,33 +600,6 @@ export class UI {
         el('div', { class: 't', text: c.semanticAction.replace(/_/g, ' ') }),
         el('div', { class: 'm', text: `${c.movement || '—'} · ${c.durationFrames} frames · ${c.category}` })));
     }
-  }
-
-  // ---- VLA -------------------------------------------------------------
-  _vla() {
-    const app = this.app;
-    this.sheetTitle.textContent = 'VLA pipeline';
-    const b = this.sheetBody;
-    b.append(el('div', { class: 'chips' }, el('span', { class: 'tag warn', text: app.vla.label })));
-    b.append(el('div', { class: 'note', text: app.vla.disclosure }));
-
-    const h = app.selected;
-    if (!h) {
-      b.append(el('div', { class: 'note info', text: 'Select a humanoid to trace one instruction end to end.' }));
-    } else {
-      b.append(section(`trace · ${h.id}`));
-      for (const s of app.vla.trace(h)) {
-        const cls = s.status === 'ok' ? 'ok' : s.status === 'unavailable' ? 'bad' : 'warn';
-        b.append(el('div', { class: 'chips' },
-          el('span', { class: `tag ${cls}`, text: `${s.stage} · ${s.status}` })));
-        b.append(el('div', { class: s.stage === 'language' ? 'native' : 'gloss', text: s.detail }));
-      }
-    }
-
-    b.append(section('engine seam'));
-    b.append(row('current engine', app.vla.id));
-    b.append(row('real inference', app.vla.isInference ? 'yes' : 'no'));
-    b.append(el('div', { class: 'gloss', text: 'src/vla/VLAEngine.js defines processInstruction / groundInstruction / resolveAction / selectMotion / executeMotion. Implement those against a live endpoint and every view here switches to inference.' }));
   }
 
   // ---- Data ------------------------------------------------------------

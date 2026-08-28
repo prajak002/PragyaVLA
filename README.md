@@ -1,13 +1,12 @@
-# PRAGYA VLA — Multilingual Motion Atlas
+# PRAGYA VLA — Multilingual Humanoid Motion
 
-An interactive 3D visualisation of the **BONE-SEED / MotionLang** motion corpus,
-rendered as a humanoid robotics facility populated by **Unitree G1** robots.
+Two hundred Unitree G1 humanoids on an open floor. Each one is executing a
+different recorded motion, and each was given its instruction in one of five
+languages. The floor is cut into five columns — one per language — because that
+is the claim: **language is what drives the movement.**
 
-The thing it is built to show, without anyone having to read documentation:
-
-```
-LANGUAGE → INSTRUCTION → SEMANTIC GROUNDING → ACTION → MOTION CLIP → HUMANOID EMBODIMENT
-```
+Nobody instructs a robot by choosing a category from a menu. They speak to it.
+So motion category is a property of a clip here, not a place you stand in.
 
 Three.js / WebGL2. Vanilla ES modules. No backend.
 
@@ -42,16 +41,25 @@ npm run tourshots # photograph the Auto Tour played from the top
 ### Corpus, as found
 
 `~/Downloads/motionlang_1000_check` — 1000 `.npz` (25 MB), 1000 preview `.mp4`,
-and `manifest.csv`. Sourced from the PragyaVLA G1 motions dataset.
+`manifest.csv`. The PragyaVLA G1 motions dataset.
 
-- **10 categories**, ~100 clips each: combat · sports · dance · exercise ·
-  mimicry · affect · gesture · manipulation · posture · locomotion
 - **5 languages**, 200 clips each: English, Hindi, Bengali, Tamil, Telugu.
-  Each clip is captioned in **one** language and carries an English gloss.
+  Each clip is captioned in **one** of them and carries an English gloss.
+- **10 motion categories** (combat, sports, dance, exercise, mimicry, affect,
+  gesture, manipulation, posture, locomotion) — carried as a property of each
+  clip, and dealt across every column so a language is not forty variations of
+  one thing.
 - **995 clips / 181,705 frames** survive; five are 2–19 frames long and are
   skipped as too short to read as a motion, listed by name at build time.
-- Source archives: CMU 300 · KIT 227 · BMLmovi 122 · Eyes_Japan 116 ·
-  MPI_HDM05 85 · and ten more.
+
+### On the floor
+
+| | |
+|---|---|
+| Columns | 5 — one per language, 5 wide × 8 deep |
+| Humanoids | 200 |
+| Distinct motions | 200 — no clip is used twice anywhere |
+| Motion source | recorded G1 joint streams, played as retargeted |
 
 ### Two things established by measurement, not assumption
 
@@ -99,6 +107,27 @@ percentile of recorded pelvis height as *stance*, stays in contact at or below
 it, and goes ballistic above it. Trajectories are **centred** on each humanoid's
 stage rather than started there — net displacement is 0.20 m at the median and
 7.95 m at the extreme, so the motion needs re-centring, never scaling.
+
+## The stage
+
+No building. The previous version was an enclosed research facility — walls,
+truss, observation gallery, safety fence, per-category bays, signage — and all
+of it was scenery competing with the thing the scene is about. What is left:
+
+- an endless pale checkerboard dissolving into white at the horizon
+- soft, key-dominant light and per-robot contact shadows, no shadow map
+- the PRAGYA carpet, the one piece of built geometry
+- one floor lane and one floating label per language
+
+**Bloom is off, and the reason is worth recording.** `UnrealBloomPass` thresholds
+on *luminance*. At 0.95 it caught only genuine emitters in the old dark
+facility; on a white floor under a white sky almost every pixel clears 0.95, so
+the pass bloomed the entire frame and flattened two hundred robots into pale
+smudges. There are no emitters on this stage to justify keeping it.
+
+The G1's shell is rendered a mid slate rather than its showroom white for the
+same reason the reference renders its figures in a single mid value: against a
+white ground a white robot has no silhouette, and you are meant to read pose.
 
 ## Motion pipeline
 
@@ -200,33 +229,28 @@ synthesiser has never seen.
 
 ## Performance
 
-Measured on an Apple-silicon laptop at 1760×990, **48 humanoids**, top quality
+Measured on an Apple-silicon laptop at 1760×990, **200 humanoids**, top quality
 tier, one cold browser per framing (`npm run bench`):
 
-| framing | fps | draw calls | triangles | LOD hi/lo | cam height |
-|---|---|---|---|---|---|
-| wide establishing | 60 | 347 | 3.01 M | 0 / 48 | 12.9 m |
-| arena | 60 | 381 | 4.31 M | 5 / 43 | 11.1 m |
-| bay | 60 | 188 | 3.77 M | 3 / 45 | 7.0 m |
-| bay, floor level | 60 | 173 | 4.54 M | 6 / 42 | 1.9 m |
-| humanoid close-up | 59 | 181 | 4.28 M | 5 / 43 | 1.8 m |
-| language comparison | 60 | 347 | 3.01 M | 0 / 48 | 12.9 m |
-| VLA core | 60 | 347 | 4.05 M | 4 / 44 | 6.6 m |
-| entry | 60 | 439 | 3.53 M | 2 / 46 | 2.4 m |
-| gallery | 60 | 336 | 3.01 M | 0 / 48 | 8.5 m |
+| framing | fps | draw calls | triangles | LOD hi/lo |
+|---|---|---|---|---|
+| wide | 55 | 54 | 6.20 M | 0 / 200 |
+| overview | 56 | 54 | 6.20 M | 0 / 200 |
+| one column | 53 | 72 | 6.98 M | 6 / 194 |
+| humanoid close-up | 55 | 80 | 7.11 M | 7 / 193 |
+| comparison | 54 | 93 | 6.85 M | 5 / 195 |
+| floor level | 54 | 81 | 6.72 M | 4 / 196 |
 
-The low, across-the-floor framings are in the set deliberately: they stand near
-the floor looking the length of the hall rather than down into a bay, see much
-further, and were not represented in the first version of this table.
+**53–56 fps, not 60, and it is CPU-bound.** Halving the triangle budget (a
+harder LOD, 6.2 M → 2.7 M) moved the frame rate by one frame per second, which
+rules out fill and geometry. The cost is two hundred forward-kinematics passes
+per frame — `motion.sample` → `applyPose` → `GroundContactSolver.solve`, the
+last of which walks the whole URDF tree twice per robot. That is the thing to
+attack if it needs to go faster; the LOD is already generous because it is free.
 
-**Measure cold, one case per browser, on an idle machine.** Sustained rendering
-drops this laptop's GPU clock, and once it is loaded the instrument stops being
-trustworthy at all: in a back-to-back profiling run late in a session,
-*disabling* the troupe update measured slower than leaving it on. If your
-numbers move when the work does not, let the machine cool before drawing
-conclusions.
+Four things made 200 articulated robots affordable at all:
 
-Five things got 48 articulated robots to 60 fps, in order of size:
+
 
 - **Instanced troupe.** Every humanoid is a clone of one URDF, so link *N*
   shares geometry and material across all of them. The URDF trees still run the

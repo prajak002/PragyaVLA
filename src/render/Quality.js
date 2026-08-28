@@ -11,8 +11,8 @@
  * image never oscillates while the camera is moving.
  */
 const TIERS = [
-  { name: 'high', scale: 1.00, bloom: true, ao: true, shadow: 'high', troupeShadows: true },
-  { name: 'medium', scale: 0.88, bloom: true, ao: false, shadow: 'med', troupeShadows: true },
+  { name: 'high', scale: 1.00, bloom: false, ao: true, shadow: 'high', troupeShadows: true },
+  { name: 'medium', scale: 0.88, bloom: false, ao: false, shadow: 'med', troupeShadows: true },
   { name: 'low', scale: 0.74, bloom: false, ao: false, shadow: 'med', troupeShadows: false },
   { name: 'minimum', scale: 0.62, bloom: false, ao: false, shadow: 'off', troupeShadows: false },
 ];
@@ -42,7 +42,8 @@ export class Quality {
     const t = this.tier;
     this.renderer.setPixelRatio(this.maxPixelRatio * t.scale);
     this.composer.setSize(innerWidth, innerHeight);
-    this.bloom.enabled = t.bloom;
+    // Bloom stays off on the white stage regardless of tier; see App.
+    if (t.bloom === false) this.bloom.enabled = false;
     // AO is user-controlled, not tier-controlled — but a low tier turns it off
     // regardless, because a machine that cannot hold 46 fps cannot afford it.
     if (this.gtao && !t.ao) this.gtao.enabled = false;

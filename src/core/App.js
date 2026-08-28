@@ -20,10 +20,8 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
 import { Dataset } from '../data/Dataset.js';
 import { MotionLibrary } from '../motion/MotionLibrary.js';
-import { buildLayout } from '../world/Layout.js';
-import { Facility } from '../world/Facility.js';
-import { Arena } from '../world/Arena.js';
-import { ZoneBuilder } from '../world/Zones.js';
+import { buildLanguageLayout } from '../world/LanguageLayout.js';
+import { Stage } from '../world/Stage.js';
 import { G1ModelAdapter } from '../humanoid/G1ModelAdapter.js';
 import { HumaModelAdapter } from '../humanoid/HumaModelAdapter.js';
 import { EmbodimentRegistry } from '../humanoid/HumanoidModel.js';
@@ -39,7 +37,11 @@ import { Navigator } from '../camera/Navigator.js';
 import { loadBrand } from '../render/Brand.js';
 
 /** Troupe size. Instancing makes this a triangle-budget decision, not a draw-call one. */
-export const HUMANOIDS = 48;
+/**
+ * Humanoids per language column. Five columns of forty is two hundred distinct
+ * motions on the floor at once — every robot a different clip, no repeats.
+ */
+export const PER_COLUMN = 40;
 
 export class App {
   constructor(canvas, { onProgress = () => {} } = {}) {
@@ -75,14 +77,18 @@ export class App {
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 0.95;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer = renderer;
 
+    // White, and fogged to white, so the floor dissolves at the horizon and the
+    // scene has no visible edge. The reference has no room and neither does this.
     const scene = new Scene();
-    scene.background = new Color(0x070a0d);
-    scene.fog = new Fog(0x070a0d, 78, 190);
+    scene.background = new Color(0xffffff);
+    // Far enough out that the horizon dissolves without fogging the floor you
+    // are standing on — at 46 m the whole troupe was already white.
+    scene.fog = new Fog(0xffffff, 105, 300);
     this.scene = scene;
 
     // Opens on the same framing as the GLOBAL_OVERVIEW preset — inside the
@@ -94,8 +100,8 @@ export class App {
 
     // Indoor IBL. A machined shell without an environment map reads as plastic.
     const pmrem = new PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.06).texture;
-    scene.environmentIntensity = 0.38;
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.40;
     pmrem.dispose();
 
     // ---- data ------------------------------------------------------------
@@ -108,18 +114,15 @@ export class App {
     p(0.20, 'loading brand artwork');
     this.brand = await loadBrand();
 
-    p(0.24, 'laying out facility');
-    this.layout = buildLayout(this.dataset, { humanoids: HUMANOIDS });
+    p(0.24, 'laying out language columns');
+    this.layout = buildLanguageLayout(this.dataset, { perColumn: PER_COLUMN });
 
     // ---- world -----------------------------------------------------------
-    this.facility = new Facility(this.layout);
-    scene.add(this.facility.group);
-    p(0.34, 'building arena');
-    this.arena = new Arena(this.layout, this.dataset, this.brand);
-    scene.add(this.arena.group);
-    p(0.44, 'building zones');
-    this.zones = new ZoneBuilder(this.layout, this.dataset, this.brand);
-    scene.add(this.zones.group);
+    p(0.34, 'building stage');
+    this.stage = new Stage(this.layout, this.dataset, this.brand);
+    scene.add(this.stage.group);
+    // Kept as aliases so Quality and the frame loop need no special-casing.
+    this.facility = this.stage;
 
     // ---- embodiments -----------------------------------------------------
     p(0.54, 'loading Unitree G1 (URDF + 29 meshes)');
@@ -130,7 +133,7 @@ export class App {
     // Huma is expected to be absent; the failure is recorded, not thrown.
     try { await huma.prepare(); } catch { /* reported through unavailableReason */ }
 
-    p(0.72, `instancing ${this.layout.totalHumanoids} humanoids`);
+    p(0.72, `instancing ${this.layout.total} humanoids`);
     this.troupe = new Troupe({
       layout: this.layout, dataset: this.dataset, library: this.library, model: g1,
     });
@@ -174,7 +177,14 @@ export class App {
     composer.addPass(this.gtao);
     // High threshold: only genuine emitters bloom. The point is light fixtures
     // and the core, not a haze over the whole room.
-    this.bloom = new UnrealBloomPass(new Vector2(innerWidth, innerHeight), 0.26, 0.62, 0.95);
+    // Bloom is OFF on this stage, and the reason is worth writing down: its
+    // threshold is a LUMINANCE cutoff. At 0.95 it caught only genuine emitters
+    // in the old dark facility. On a white floor under a white sky almost every
+    // pixel is above 0.95, so the pass bloomed the entire frame and flattened
+    // two hundred robots into pale smudges. There are no emitters here to
+    // justify keeping it.
+    this.bloom = new UnrealBloomPass(new Vector2(innerWidth, innerHeight), 0.22, 0.6, 0.95);
+    this.bloom.enabled = false;
     composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
     this.composer = composer;
@@ -189,7 +199,6 @@ export class App {
     this.canvas.addEventListener('pointermove', (e) => this._pointerMove(e));
 
     p(1, 'ready');
-    this.arena.setActivePackage(null);
     this.refreshAnnotations();
     this._loop();
     return this;
@@ -220,8 +229,6 @@ export class App {
 
     const hitH = this.raycaster.intersectObjects(this.troupe.pickables, false)[0];
     if (hitH) { this.select(hitH.object.userData.humanoid); return; }
-    const hitZ = this.raycaster.intersectObjects(this.zones.pickables, false)[0];
-    if (hitZ) { this.focusZone(hitZ.object.userData.zone); return; }
     this.select(null);
   }
 
@@ -233,8 +240,7 @@ export class App {
     this.pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const h = this.raycaster.intersectObjects(this.troupe.pickables, false)[0];
-    const z = h ? null : this.raycaster.intersectObjects(this.zones.pickables, false)[0];
-    const target = h ? h.object.userData.humanoid : (z ? z.object.userData.zone : null);
+    const target = h ? h.object.userData.humanoid : null;
     this.canvas.style.cursor = target ? 'pointer' : 'default';
     if (target !== this.hovered) {
       this.hovered = target;
@@ -291,21 +297,17 @@ export class App {
     this.annotations.setKeepClear(clear);
   }
 
-  setActiveZone(zone) {
-    this.activeZone = zone;
-    this.arena.setActivePackage(zone?.name || null);
-    this.zones.setActive(zone?.name || null);
+  /** The active language column, or null for the whole floor. */
+  setActiveZone(column) {
+    this.activeZone = column;
     this.refreshAnnotations();
-    this.emit('zone', zone);
+    this.emit('zone', column);
   }
 
-  focusZone(zone, { low = false } = {}) {
-    // Moving to another bay ends the previous inspection. Keeping a selection
-    // in a bay you have flown away from leaves the callout layer pointing at
-    // something off-screen, so the new bay arrives unannotated.
-    if (this.selected && this.selected.zone !== zone) this.select(null);
-    this.setActiveZone(zone);
-    this.director.flyToPreset(`ZONE_${zone.id.toUpperCase()}${low ? '_LOW' : ''}`, { duration: 2.6 });
+  focusZone(column, { low = false } = {}) {
+    if (this.selected && this.selected.zone !== column) this.select(null);
+    this.setActiveZone(column);
+    this.director.flyToPreset(`LANG_${column.id.toUpperCase()}`, { duration: 2.4 });
   }
 
   // ---------------------------------------------------------------- frame
@@ -317,18 +319,9 @@ export class App {
       this.troupe.update(dt);
       this.navigator.update(dt);
       this.director.update(dt);
-      const stages = 6;
-      this._stageRamp = this.selected
-        ? Math.min(stages, (this._stageRamp || 0) + dt * 4.5)
-        : Math.max(0, (this._stageRamp || 0) - dt * 8);
-      this.arena.update(dt, {
-        activeStages: Math.round(this._stageRamp),
-        energy: this.selected ? 1 : 0.3,
-        camera: this.camera,
-      });
+      this.stage.update(this.camera);
       this.overlays.update(dt, this.camera);
       this.annotations.update(dt);
-      this.facility.focusShadows(this.director.controls.target);
 
       this._lodAcc = (this._lodAcc || 0) + dt;
       if (this._lodAcc > 0.3) {

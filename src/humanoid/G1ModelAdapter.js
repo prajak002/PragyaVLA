@@ -35,7 +35,11 @@ function shellMaterial() {
   return new MeshStandardMaterial({
     // Off-white painted composite: barely metallic, satin, and strongly lit by
     // the environment, which is what gives the panels their soft falloff.
-    color: new Color(0xdfe3e8), metalness: 0.10, roughness: 0.34, envMapIntensity: 1.45,
+    // A mid slate-blue, not the showroom white. On a near-white floor under a
+    // white sky a white shell has no silhouette, which is why the reference
+    // renders its figures in a single mid value rather than in their own
+    // colours — you are meant to read POSE, not paintwork.
+    color: new Color(0x8794a4), metalness: 0.10, roughness: 0.42, envMapIntensity: 0.65,
   });
 }
 
@@ -43,14 +47,14 @@ function visorMaterial() {
   return new MeshStandardMaterial({
     // Head shell and hands: near-black, glossy, high environment response so
     // the head reads as a lens rather than a black blob.
-    color: new Color(0x0e1116), metalness: 0.30, roughness: 0.16, envMapIntensity: 1.7,
+    color: new Color(0x2b323c), metalness: 0.25, roughness: 0.22, envMapIntensity: 0.8,
   });
 }
 
 function jointMaterial() {
   return new MeshStandardMaterial({
     // Machined aluminium actuator housings.
-    color: new Color(0x7d848c), metalness: 0.88, roughness: 0.31, envMapIntensity: 1.25,
+    color: new Color(0x5d6672), metalness: 0.55, roughness: 0.38, envMapIntensity: 0.7,
   });
 }
 

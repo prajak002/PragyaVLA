@@ -72,13 +72,13 @@ export class Navigator {
 
   _shortcut(e) {
     const app = this.app;
-    const zones = app.layout.zones;
+    const zones = app.layout.columns;
     const n = zones.length;
 
     // 1-8 (and 9/0 if a corpus ever has that many) go straight to a bay.
     if (/^Digit[1-9]$/.test(e.code)) {
       const i = +e.code.slice(5) - 1;
-      if (i < n) { app.focusZone(zones[i]); this.hint(`Bay ${i + 1} — ${zones[i].name}`); }
+      if (i < n) { app.focusZone(zones[i]); this.hint(`${zones[i].nativeName} · ${zones[i].name}`); }
       return;
     }
     switch (e.code) {
@@ -88,7 +88,7 @@ export class Navigator {
         const cur = app.activeZone ? zones.indexOf(app.activeZone) : -1;
         const next = zones[(cur + dir + n * 2) % n];
         app.focusZone(next);
-        this.hint(`${next.name} — ${next.count.toLocaleString('en-US')} clips`);
+        this.hint(`${next.nativeName} · ${next.name} — ${next.count} motions`);
         break;
       }
       case 'KeyF':
@@ -191,11 +191,13 @@ export class Navigator {
     // The orbit pivot travels with the camera, so orbiting after a walk turns
     // about what is in front of you instead of about the world origin.
     app.director.controls.target.add(step);
-    // Stay inside the building and above the floor.
-    const H = app.layout.hallHalf - 2;
-    app.camera.position.x = Math.max(-H, Math.min(H, app.camera.position.x));
-    app.camera.position.z = Math.max(-H, Math.min(H, app.camera.position.z));
-    app.camera.position.y = Math.max(0.9, Math.min(17, app.camera.position.y));
+    // There is no building now, so the bounds are the populated floor plus a
+    // margin — far enough to frame everything, close enough that you cannot
+    // wander into empty white.
+    const X = app.layout.spanX * 0.9;
+    app.camera.position.x = Math.max(-X, Math.min(X, app.camera.position.x));
+    app.camera.position.z = Math.max(-34, Math.min(app.layout.spanZ + 26, app.camera.position.z));
+    app.camera.position.y = Math.max(0.6, Math.min(26, app.camera.position.y));
   }
 
   get shift() { return this._shift; }

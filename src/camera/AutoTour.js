@@ -30,137 +30,69 @@ export class AutoTour {
   _build() {
     const app = this.app;
     const d = app.dataset;
-    const zones = [...app.layout.zones];
-    const big = zones.slice(0, 5);              // the five largest packages
+    const cols = app.layout.columns;
     const fmt = (n) => n.toLocaleString('en-US');
-    const langs = d.languages.map((l) => l.nativeName).join(' · ');
 
-    const zoneShot = (z, seconds, line) => ({
+    const columnShot = (c, seconds) => ({
       duration: seconds,
-      shot: `ZONE · ${z.name.toUpperCase()}`,
-      line,
-      sub: `${fmt(z.count)} clips · ${z.categories.length} categor${z.categories.length === 1 ? 'y' : 'ies'} · ${z.humanoids} humanoids`,
+      shot: `${c.nativeName.toUpperCase()} · ${c.name.toUpperCase()}`,
+      line: `${c.count} motions, every instruction recorded in ${c.name}.`,
+      sub: 'no two robots in this column are doing the same thing',
       enter() {
-        app.setActiveZone(z);
-        app.director.flyToPreset(`ZONE_${z.id.toUpperCase()}`, { duration: 3.0 });
+        app.setActiveZone(c);
+        app.director.flyToPreset(`LANG_${c.id.toUpperCase()}`, { duration: 2.8 });
       },
     });
 
     this.shots = [
       {
-        duration: 6,
-        shot: 'SHOT 01 · FACILITY',
-        line: 'PRAGYA VLA — a humanoid motion laboratory.',
-        sub: `${fmt(d.meta.rows)} recorded motions, ${d.packages.length} packages, ${d.languages.length} languages`,
-        enter() { app.select(null); app.setActiveZone(null); app.director.flyToPreset('ENTRY', { duration: 0.01 }); },
-      },
-      {
-        duration: 6,
-        shot: 'SHOT 02 · ENTRY',
-        line: 'The camera comes in through the fence line, onto the arena floor.',
-        sub: 'perimeter fence · PRAGYA carpet · overhead capture rig',
-        enter() { app.director.flyToPreset('GLOBAL_OVERVIEW', { duration: 6.2, arc: 3 }); },
-      },
-      {
-        duration: 6,
-        shot: 'SHOT 03 · TROUPE',
-        line: `${app.troupe.humanoids.length} Unitree G1 humanoids, each executing a different clip.`,
-        sub: 'no two neighbours share a movement type',
-        enter() { app.director.orbitAround(new Vector3(0, 1.6, 0), { radius: 44, height: 11, speed: 0.05, fov: 50 }); },
-      },
-      {
-        duration: 6,
-        shot: 'SHOT 04 · MOTION ATLAS',
-        line: 'At the centre, the taxonomy stands up as architecture.',
-        sub: 'one pylon per package, wired back to the VLA core',
-        enter() { app.director.flyToPreset('MOTION_ATLAS', { duration: 3.4 }); },
-      },
-      {
-        duration: 6,
-        shot: 'SHOT 05 · PACKAGES',
-        line: zones.map((z) => z.name).join(' · '),
-        sub: `the corpus's own 8 packages and ${d.categories.length} categories — read from the data, not assumed`,
-        enter() { app.director.orbitAround(new Vector3(0, 3.0, 0), { radius: 19, height: 6.5, speed: 0.16, fov: 46 }); },
-        tick(t) {
-          // Light each pylon in turn, so the ring reads as an enumeration.
-          const i = Math.min(zones.length - 1, Math.floor((t / 8) * zones.length));
-          app.setActiveZone(zones[i]);
-        },
-      },
-      zoneShot(big[0], 6, `${big[0].name} — the largest package in the corpus.`),
-      {
-        duration: 6,
-        shot: 'SHOT 07 · FOLLOW',
-        line: 'One humanoid, tracked while it works.',
-        sub: 'camera leads the motion rather than trailing it',
-        enter() {
-          const h = app.troupe.inZone(big[0].name).find((x) => /walk|jog|run/.test(x.clip?.movement || ''))
-            || app.troupe.inZone(big[0].name)[0];
-          app.select(h);
-          if (h) app.director.followHumanoid(h, { distance: 4.6, height: 1.8 });
-        },
-      },
-      {
-        duration: 6,
-        shot: 'SHOT 08 · INSTRUCTION',
-        line: 'Each humanoid carries the instruction its clip was recorded with.',
-        sub: langs,
-        enter() {
-          const h = app.selected || app.troupe.humanoids[0];
-          app.select(h);
-          app.director.flyTo(app.director.humanoidFraming(h, { distance: 3.4, azimuth: 1.15 }), { duration: 2.6 });
-        },
-      },
-      {
-        duration: 6,
-        shot: 'SHOT 09 · VLA CORE',
-        line: 'Language → vision → grounding → action → motion → embodiment.',
-        sub: 'dataset-driven demonstration; no model is running',
-        enter() { app.director.flyToPreset('VLA_CORE', { duration: 3.2 }); },
-      },
-      zoneShot(big[1], 5, `${big[1].name} — ${big[1].facets.movement.slice(0, 3).map((m) => m.value).join(', ')}.`),
-      zoneShot(big[2], 5, `${big[2].name} — ${big[2].facets.movement.slice(0, 3).map((m) => m.value).join(', ')}.`),
-      zoneShot(big[3], 5, `${big[3].name} — ${big[3].facets.movement.slice(0, 3).map((m) => m.value).join(', ')}.`),
-      {
         duration: 7,
-        shot: 'SHOT 13 · CROSS-LANGUAGE',
-        line: 'One kind of action. Every language the corpus records it in.',
-        sub: (() => {
-          const multi = app.dataset.multilingualClip();
-          return multi
-            ? 'one clip, one humanoid per available translation, one clock'
-            : 'each clip is captioned in one language — so these are different takes '
-              + 'of the same category, one per language';
-        })(),
-        async enter() {
-          await app.compare.languagesBest(big[0].name);
-          app.director.flyTo(app.compare.framing(), { duration: 3.0 });
+        shot: 'PRAGYA VLA',
+        line: `${app.troupe.humanoids.length} Unitree G1 humanoids. ${d.languages.length} languages.`,
+        sub: `${fmt(d.meta.rows)} recorded motions · ${app.troupe.humanoids.length} of them running at once`,
+        enter() {
+          app.select(null); app.setActiveZone(null);
+          app.director.flyToPreset('CARPET', { duration: 0.01 });
         },
       },
       {
-        duration: 6,
-        shot: 'SHOT 14 · EMBODIMENT',
-        line: 'Unitree G1 is the primary embodiment; SOMA Huma is an adapter away.',
-        sub: (() => {
-          const huma = app.embodiments.get('soma-huma');
-          return huma.available ? 'both embodiments loaded' : 'SOMA Huma asset not present — reported, not substituted';
-        })(),
+        duration: 8,
+        shot: 'THE FLOOR',
+        line: 'One column per language. Each robot carries a different instruction.',
+        sub: cols.map((c) => `${c.nativeName} ${c.name}`).join('  ·  '),
+        enter() { app.director.flyToPreset('WIDE', { duration: 5.0 }); },
+      },
+      ...cols.map((c) => columnShot(c, 6)),
+      {
+        duration: 8,
+        shot: 'ONE INSTRUCTION',
+        line: 'Every motion here was produced from a sentence.',
+        sub: 'recorded G1 joint streams, played as retargeted',
         enter() {
-          const h = app.compare.active?.entries?.[0]?.humanoid || app.troupe.humanoids[0];
+          const h = app.troupe.humanoids[Math.floor(app.troupe.humanoids.length * 0.3)];
           app.select(h);
-          app.director.flyTo(app.director.humanoidFraming(h, { distance: 2.6, azimuth: 2.1 }), { duration: 2.6 });
+          app.director.flyTo(app.director.humanoidFraming(h, { distance: 3.4 }), { duration: 2.6 });
         },
       },
       {
-        duration: 6,
-        shot: 'SHOT 15 · PRAGYA VLA',
-        line: 'PRAGYA VLA — MULTILINGUAL MOTION INTELLIGENCE',
-        sub: `${fmt(d.meta.rows)} motions · ${d.packages.length} packages · ${d.categories.length} categories · ${d.languages.length} languages`,
-        enter() {
-          app.compare.end();
+        duration: 9,
+        shot: 'FIVE LANGUAGES',
+        line: 'The same kind of action, told five different ways.',
+        sub: 'one take per language — this corpus captions each clip exactly once',
+        async enter() {
           app.select(null);
-          app.setActiveZone(null);
-          app.director.flyToPreset('GLOBAL_OVERVIEW', { duration: 4.6, arc: 5 });
+          await app.compare.languagesBest(null);
+          app.director.flyTo(app.compare.framing(), { duration: 2.8 });
+        },
+      },
+      {
+        duration: 8,
+        shot: 'PRAGYA VLA',
+        line: 'PRAGYA VLA — MULTILINGUAL MOTION INTELLIGENCE',
+        sub: `${fmt(d.meta.rows)} motions · ${d.languages.length} languages · Unitree G1`,
+        enter() {
+          app.compare.end(); app.select(null); app.setActiveZone(null);
+          app.director.flyToPreset('WIDE', { duration: 4.4 });
         },
       },
     ];

@@ -58,7 +58,7 @@ const summary = await page.evaluate(() => {
   const a = window.__pragya;
   return {
     humanoids: a.troupe.humanoids.length,
-    zones: a.layout.zones.map((z) => `${z.name}:${z.humanoids}`),
+    columns: a.layout.columns.map((c) => `${c.id}:${c.count}`),
     corpus: a.dataset.totals,
     g1Height: +a.embodiments.get('unitree-g1').spec.heightM.toFixed(3),
     provenance: [...a.troupe.provenanceCensus()],
@@ -73,14 +73,6 @@ console.log(JSON.stringify(summary, null, 2));
 for (const key of SHOTS) {
   const ok = await page.evaluate((k) => {
     const a = window.__pragya;
-    if (k.startsWith('STORY:')) {
-      a.__ui.startStory(+k.split(':')[1] || 0);
-      return true;
-    }
-    if (k === 'ONBOARD') {
-      a.__ui.onboardEl.hidden = false;
-      return true;
-    }
     if (k === 'HELP') {
       a.__ui.helpEl.hidden = false;
       return true;
@@ -92,13 +84,13 @@ for (const key of SHOTS) {
       return true;
     }
     if (k === 'COMPARE_LANG') {
-      return a.compare.languagesBest(a.layout.zones[0].name).then(() => {
+      return a.compare.languagesBest(null).then(() => {
         a.director.flyTo(a.compare.framing(), { duration: 0.01 });
         return true;
       });
     }
     if (k.startsWith('COMPARE_MOTIONS')) {
-      const clips = a.dataset.clipsIn('Locomotion').slice(0, 4);
+      const clips = a.dataset.clips.slice(0, 4);
       return a.compare.motions(clips).then(() => {
         a.director.flyTo(a.compare.framing(), { duration: 0.01 });
         return true;
@@ -124,9 +116,9 @@ for (const key of SHOTS) {
     // A ZONE_* preset is what clicking that bay does, so enter the bay properly
     // rather than only moving the camera — otherwise the shot shows the bay
     // with the facility's annotations still active.
-    const m = /^ZONE_([A-Z]+)(_LOW)?$/.exec(k);
+    const m = /^LANG_([A-Z]+)$/.exec(k);
     if (m) {
-      const zone = a.layout.zones.find((z) => z.id.toUpperCase() === m[1]);
+      const zone = a.layout.columns.find((z) => z.id.toUpperCase() === m[1]);
       if (zone) a.setActiveZone(zone);
     }
     a.director.flyToPreset(k, { duration: 0.01 });
