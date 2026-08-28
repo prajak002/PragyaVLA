@@ -105,14 +105,21 @@ export class CameraDirector {
   preset(key) { return this.presets[key] || null; }
 
   /** Frame a humanoid: a three-quarter view at chest height, from its open side. */
-  humanoidFraming(h, { distance = 4.05, height = 1.28, azimuth = 0.95 } = {}) {
+  /**
+   * @param {Humanoid} h
+   * @param {{panelSide?: boolean}} [opts] offset the frame to make room for the
+   *   in-world readout. Only when that overlay is actually on — it is off by
+   *   default now, and the offset left the subject jammed against the open
+   *   sheet with nowhere for its callouts to go.
+   */
+  humanoidFraming(h, { distance = 4.05, height = 1.28, azimuth = 0.95, panelSide = false } = {}) {
     const pos = h.root.position;
     const a = -h.root.rotation.y + azimuth;
-    // The in-world readout sits on the camera's left of the humanoid, so the
-    // frame is offset that way: centring on the robot alone crops the panel.
-    const px = -Math.sin(a) * 0.62, pz = Math.cos(a) * 0.62;
+    const reach = panelSide ? 0.62 : 0;
+    const px = -Math.sin(a) * reach, pz = Math.cos(a) * reach;
     return {
-      position: new Vector3(pos.x + Math.cos(a) * distance + px, height + 0.52, pos.z + Math.sin(a) * distance + pz),
+      position: new Vector3(pos.x + Math.cos(a) * distance + px, height + 0.52,
+        pos.z + Math.sin(a) * distance + pz),
       target: new Vector3(pos.x + px, height * 0.76, pos.z + pz),
       fov: 40,
     };

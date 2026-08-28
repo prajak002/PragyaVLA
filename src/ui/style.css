@@ -23,6 +23,11 @@ canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
 
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
+/* ...except the annotation layer, which is full-screen and must never take a
+   click. `#ui > *` is specificity 1,0,0 and beat `.ann-layer`'s 0,1,0, so the
+   overlay silently ate every click meant for a robot or for the bar. Stated at
+   equal-or-higher specificity here so the intent cannot be lost again. */
+#ui > .ann-layer, #ui > .ann-layer * { pointer-events: none; }
 
 /* ---------------------------------------------------------------- boot */
 #boot {
@@ -30,7 +35,10 @@ canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
   background: radial-gradient(60% 60% at 50% 45%, #0d151b 0%, #05070a 100%);
   transition: opacity 0.7s ease, visibility 0.7s;
 }
-#boot.done { opacity: 0; visibility: hidden; }
+/* `visibility` is transitioned, so it stays `visible` for the whole 0.7 s fade
+   and keeps hit-testing — which made every click a no-op for about a second
+   after load. Release the pointer the moment the fade starts, not when it ends. */
+#boot.done { opacity: 0; visibility: hidden; pointer-events: none; }
 .boot-inner { text-align: center; width: min(520px, 84vw); }
 .boot-mark { font-size: 42px; font-weight: 700; letter-spacing: 0.22em; }
 .boot-mark span { color: var(--accent); margin-left: 0.24em; }
@@ -52,6 +60,13 @@ canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
 #fatal pre { font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--dim); white-space: pre-wrap; margin: 0; }
 
 /* --------------------------------------------------------------- chrome */
+/* .stats and .brand are the only persistent chrome without a panel behind them,
+   so a bright object passing under them — the core column, a lit bay — blooms
+   through and washes the type out at some camera angles and not others. Same
+   fix as .tour-caption already uses: shadow the glyphs rather than adding a
+   plate, which would put two more opaque rectangles in the corners. */
+.brand, .stats { text-shadow: 0 1px 10px rgba(0, 0, 0, 0.92), 0 0 3px rgba(0, 0, 0, 0.7); }
+
 .brand { position: fixed; top: 22px; left: 26px; }
 .brand .name { font-size: 19px; font-weight: 700; letter-spacing: 0.2em; }
 .brand .name span { color: var(--accent); }

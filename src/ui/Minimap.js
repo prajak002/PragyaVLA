@@ -21,6 +21,7 @@ export class Minimap {
     this.canvas.width = this.canvas.height = SIZE * 2;    // 2x for crispness
     this.canvas.className = 'minimap';
     this.canvas.title = 'Click a bay to fly there · double-click the floor to travel';
+    this.bayKeys = app.layout.zones.length > 9 ? '1-9, 0' : `1-${app.layout.zones.length}`;
     this.ctx = this.canvas.getContext('2d');
     // World half-extent the map covers, with a margin past the outermost signs.
     this.span = app.layout.hallHalf * 0.92;

@@ -52,7 +52,10 @@ export class Troupe {
           stage: stages[i],
           instance,
           dataset: this.dataset,
-          language: langs[(n - 1) % langs.length],
+          // A clip is captioned in ONE language; condition the humanoid on
+          // that one rather than dealing languages round-robin and then
+          // reporting most of them as unavailable.
+          language: this.dataset.primaryLanguage(clip),
         });
         h.setMotion(await this.library.load(clip));
         h.fieldIndex = this.field.add(instance.meshes);

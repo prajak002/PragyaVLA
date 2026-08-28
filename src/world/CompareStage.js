@@ -4,11 +4,19 @@
  * COMPARE MOTIONS   several clips, side by side on the carpet, on a common
  *                   clock, so their timing and travel can be read against
  *                   each other.
- * COMPARE LANGUAGES one clip, one humanoid per language, each carrying the
- *                   instruction as that language records it. This is only ever
- *                   built from translations that EXIST in the row: a language
- *                   with no text for the clip gets no humanoid and is listed as
- *                   unavailable instead. Nothing here invents a mapping.
+ * COMPARE LANGUAGES one humanoid per language, each carrying the instruction as
+ *                   that language records it. Two forms, and the difference is
+ *                   stated on screen rather than glossed over:
+ *
+ *                     sameClip: true   one clip captioned in several languages.
+ *                     sameClip: false  one clip PER language from a single
+ *                                      category — different takes of the same
+ *                                      kind of action.
+ *
+ *                   Which one you get depends on the corpus. The resident G1
+ *                   corpus captions every clip exactly once, so it can only
+ *                   support the second, and saying "same motion, five
+ *                   languages" over it would be false.
  */
 import { Vector3 } from 'three';
 
@@ -90,8 +98,9 @@ export class CompareStage {
 
   async languages(clip) {
     this.end();
-    const available = this.app.dataset.instructionsFor(clip).filter((i) => i.available);
-    const missing = this.app.dataset.instructionsFor(clip).filter((i) => !i.available);
+    const d = this.app.dataset;
+    const available = d.instructionsFor(clip).filter((i) => i.available);
+    const missing = d.instructionsFor(clip).filter((i) => !i.available);
     const list = this._borrow(available.length);
     this._place(list);
     const entries = [];
@@ -101,15 +110,61 @@ export class CompareStage {
       h.setLanguage(available[i].language);
       h.t = 0;                                  // one clock: the point of the view
       h.setPlate(available[i].nativeName, available[i].languageName);
-      entries.push({ humanoid: h, instruction: available[i] });
+      entries.push({ humanoid: h, instruction: available[i], clip });
     }
-    this.active = { kind: 'languages', clip, entries, missing };
+    this.active = { kind: 'languages', sameClip: true, clip, entries, missing };
     this.app.refreshAnnotations();
     this.app.emit('compare', this.active);
     return this.active;
   }
 
-  /** Re-zero every clock, so a comparison can be restarted in step. */
+  /**
+   * One clip per language from a single category. Clocks are NOT synchronised
+   * here — these are different takes of different lengths, and running them on
+   * one clock would imply a correspondence that does not exist.
+   */
+  async languagesAcross(categoryName) {
+    this.end();
+    const d = this.app.dataset;
+    const set = d.languageSet(categoryName);
+    if (!set.length) return null;
+    const list = this._borrow(set.length);
+    this._place(list);
+    const entries = [];
+    for (let i = 0; i < list.length && i < set.length; i++) {
+      const h = list[i];
+      const { language, clip } = set[i];
+      await this.app.troupe.assign(h, clip);
+      h.setLanguage(language);
+      const ins = d.instruction(clip, language);
+      h.setPlate(ins.nativeName, ins.languageName);
+      entries.push({ humanoid: h, instruction: ins, clip });
+    }
+    const shown = new Set(entries.map((e) => e.instruction.language));
+    this.active = {
+      kind: 'languages',
+      sameClip: false,
+      category: categoryName,
+      entries,
+      missing: d.languages.filter((l) => !shown.has(l.id))
+        .map((l) => ({ languageName: l.name, nativeName: l.nativeName })),
+    };
+    this.app.refreshAnnotations();
+    this.app.emit('compare', this.active);
+    return this.active;
+  }
+
+  /** Whichever language comparison this corpus can actually support. */
+  async languagesBest(categoryName = null) {
+    const multi = this.app.dataset.multilingualClip();
+    return multi ? this.languages(multi) : this.languagesAcross(categoryName);
+  }
+
+  /**
+   * Re-zero every clock. Meaningful when the row is one clip several ways;
+   * across different takes it only aligns their starts, which is why the sheet
+   * labels the control rather than implying a shared timeline.
+   */
   sync() {
     for (const e of this.active?.entries || []) e.humanoid.t = 0;
   }
@@ -137,7 +192,11 @@ export class CompareStage {
   framing() {
     const n = Math.max(1, this._borrowed.length);
     const span = (n - 1) * SPACING + 2.4;
-    const fov = 42;
+    // A narrow lens on a wide row. The camera has to stand far enough back to
+    // hold five robots, and a wide field at that distance drags a neighbouring
+    // bay's signage into the edge of frame; a longer lens crops the periphery
+    // and leaves the core as the backdrop, which is what the shot is about.
+    const fov = 34;
     const aspect = this.app.camera.aspect || 16 / 9;
     const halfH = Math.atan(Math.tan((fov * Math.PI) / 360) * aspect);
     const dist = Math.min(13.2, Math.max(4.6, (span / 2) / Math.tan(halfH) * 1.26));

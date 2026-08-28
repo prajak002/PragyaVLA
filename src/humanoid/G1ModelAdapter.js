@@ -219,12 +219,18 @@ export class G1ModelAdapter extends HumanoidModel {
        *  - a first-order filter, so a pose stream that jumps (a scrub, a clip
        *    loop, a retarget glitch) eases instead of snapping.
        */
-      applyPose(pose, dt = 1 / 60) {
-        // ~60 ms to close most of the gap: fast enough to keep a run crisp,
-        // slow enough that nothing pops.
-        const k = smoothing ? 1 - Math.exp(-dt / 0.055) : 1;
+      applyPose(pose, dt = 1 / 60, envelope = true) {
+        // A RECORDED stream is not second-guessed. The natural envelope exists
+        // to stop synthesis folding the robot through itself; applying it to a
+        // real retarget would quietly rewrite the capture, which is a different
+        // and worse kind of wrong. The URDF's own limits still apply, inside
+        // setJointValue, for both.
+        //
+        // ~35 ms filter: fast enough that a 30 fps recording stays crisp at 60,
+        // slow enough that a loop wrap or a scrub does not pop.
+        const k = smoothing ? 1 - Math.exp(-dt / (envelope ? 0.055 : 0.035)) : 1;
         for (const name of REQUIRED_JOINTS) {
-          const lim = NATURAL_LIMITS[name];
+          const lim = envelope ? NATURAL_LIMITS[name] : null;
           const want = lim ? clamp(pose.j[name], lim[0], lim[1]) : pose.j[name];
           filtered[name] += (want - filtered[name]) * k;
           joints[name].setJointValue(filtered[name]);
@@ -232,9 +238,9 @@ export class G1ModelAdapter extends HumanoidModel {
         // Facing is +X after the Y-up wrap, so a forward lean is a rotation
         // about -Z and a sideways lean is a rotation about +X.
         lean.rotation.set(
-          clamp(pose.roll, NATURAL_ROOT.roll[0], NATURAL_ROOT.roll[1]),
+          envelope ? clamp(pose.roll, NATURAL_ROOT.roll[0], NATURAL_ROOT.roll[1]) : pose.roll,
           0,
-          -clamp(pose.pitch, NATURAL_ROOT.pitch[0], NATURAL_ROOT.pitch[1]));
+          envelope ? -clamp(pose.pitch, NATURAL_ROOT.pitch[0], NATURAL_ROOT.pitch[1]) : -pose.pitch);
       },
 
       /** Drop the filter, so a jump-cut (scrub, reassign) lands immediately. */

@@ -86,42 +86,61 @@ export function facilityAnnotations(app) {
   return out;
 }
 
-/** One bay in detail — its mat, its vocabulary, and the props its takes name. */
+/** One bay in detail — its share of the corpus, its languages, its staging. */
 export function zoneAnnotations(app, zone) {
+  const d = app.dataset;
+  const clips = d.clipsIn(zone.name);
+  const minutes = (zone.totalFrames || clips.reduce((a, c) => a + c.durationFrames, 0))
+    / (d.meta.fps || 30) / 60;
+
   const out = [{
-    id: `zone-${zone.id}`, kind: 'data', priority: 8, accent: zone.accent,
+    id: `zone-${zone.id}`, kind: 'data', priority: 9, accent: zone.accent,
     tag: `BAY ${String(zone.index + 1).padStart(2, '0')}`,
     anchor: at(zone.center.x, 2.9, zone.center.z),
     title: zone.name, value: `${n(zone.count)} clips`,
-    note: `${(zone.count / app.dataset.meta.rows * 100).toFixed(1)}% of the corpus`,
+    note: `${(zone.count / d.meta.rows * 100).toFixed(1)}% of the corpus · `
+      + `${minutes.toFixed(1)} min of recorded motion`,
+  }, {
+    id: `zone-${zone.id}-lang`, kind: 'language', priority: 6, accent: zone.accent,
+    tag: 'CAPTIONS IN THIS BAY',
+    anchor: at(zone.center.x, 2.1, zone.center.z),
+    title: 'Instruction languages',
+    // Counted by the language each clip was CAPTIONED IN. Every clip also
+    // carries an English gloss, so counting "languages present" would report
+    // English on all of them and read as though the corpus were mostly English.
+    note: (() => {
+      const c = new Map();
+      for (const k of clips) {
+        const primary = Object.keys(k.descriptions || {})[0];
+        if (primary) c.set(primary, (c.get(primary) || 0) + 1);
+      }
+      const list = [...c.entries()].sort((a, b) => b[1] - a[1])
+        .map(([l, k]) => `${d.languageById.get(l)?.nativeName || l} ${k}`).join(' · ');
+      return `${list} — each also carries an English gloss`;
+    })(),
   }];
 
-  // Real categories, largest first.
-  zone.categories.slice(0, 3).forEach((c, i) => out.push({
-    id: `cat-${zone.id}-${i}`, kind: 'data', priority: 5, accent: zone.accent,
-    tag: 'CATEGORY',
-    anchor: at(zone.center.x + (i - 1) * 2.4, 1.9 + i * 0.5, zone.center.z),
-    title: c.name, value: n(c.count),
+  // Headline takes, so a bay says what is actually in it.
+  clips.slice(0, 2).forEach((c, i) => out.push({
+    id: `clip-${zone.id}-${i}`, kind: 'motion', priority: 5, accent: zone.accent,
+    tag: 'TAKE',
+    anchor: at(zone.center.x + (i ? 2.6 : -2.6), 1.5, zone.center.z),
+    title: c.semanticAction.replace(/_/g, ' '),
+    value: `${n(c.durationFrames)} frames`,
+    note: c.shortDescription || '',
   }));
 
-  // The vocabulary the corpus uses for this package.
-  out.push({
-    id: `mv-${zone.id}`, kind: 'motion', priority: 4, accent: zone.accent,
-    anchor: at(zone.center.x, 0.06, zone.center.z), title: 'Movement types',
-    note: zone.facets.movement.slice(0, 4).map((m) => m.value).join(' · '),
-  });
-
-  // Props, from this package's own histogram — anchored on the objects.
+  // Staging. This corpus records no props, so the objects on a pad are chosen
+  // for the category — and the callout says so rather than implying otherwise.
   const built = app.zones.zones.find((z) => z.zone.name === zone.name);
-  for (const [i, prop] of (built?.props || []).slice(0, 4).entries()) {
+  for (const [i, prop] of (built?.props || []).slice(0, 3).entries()) {
     const p = new Vector3();
     prop.getWorldPosition(p);
     out.push({
-      id: `prop-${zone.id}-${i}`, kind: 'structure', priority: 3, tag: 'PROP',
+      id: `prop-${zone.id}-${i}`, kind: 'structure', priority: 3, tag: 'STAGING',
       anchor: at(p.x, p.y + 0.9, p.z),
       title: prop.userData.prop.label,
-      value: prop.userData.prop.count ? `${n(prop.userData.prop.count)} takes` : '',
-      note: 'Recorded in content_props for this package',
+      note: 'Staged for this category — this corpus records no props',
     });
   }
 
@@ -191,23 +210,23 @@ export function humanoidAnnotations(app, h) {
       note: 'Root height solved from FK, not authored',
     },
     {
-      id: 'h-contact-r', kind: 'motion', priority: 5, tag: 'CONTACT',
+      id: 'h-contact-r', dense: true, kind: 'motion', priority: 5, tag: 'CONTACT',
       anchor: () => h.contacts()[1]?.point || h.root.position,
       title: 'Right sole',
       note: 'The lower of the two is placed on the floor',
     },
     {
-      id: 'h-waist', kind: 'robot', priority: 4, tag: 'JOINT',
+      id: 'h-waist', dense: true, kind: 'robot', priority: 4, tag: 'JOINT',
       anchor: link('waist_yaw_link'), title: 'Waist yaw',
       note: 'The only torso DoF — spine pitch and roll become whole-body lean',
     },
     {
-      id: 'h-elbow', kind: 'robot', priority: 4, tag: 'JOINT',
+      id: 'h-elbow', dense: true, kind: 'robot', priority: 4, tag: 'JOINT',
       anchor: link('right_elbow_link'), title: 'Right elbow',
       note: 'Driven through setJointValue, never by rotating a group',
     },
     {
-      id: 'h-pelvis', kind: 'robot', priority: 3, tag: 'ROOT',
+      id: 'h-pelvis', dense: true, kind: 'robot', priority: 3, tag: 'ROOT',
       anchor: link('pelvis'), title: 'Pelvis',
       note: 'Floating base — its height is a consequence, not an input',
     },
@@ -244,7 +263,9 @@ export function compareAnnotations(app, active) {
       return {
         id: `cmp-${i}`, kind: 'language', priority: 9,
         tag: e.instruction.nativeName, anchor,
-        title: e.instruction.languageName,
+        title: active.sameClip
+          ? e.instruction.languageName
+          : `${e.instruction.languageName} · ${e.clip.semanticAction.replace(/_/g, ' ')}`,
         note: e.instruction.text, lang: e.instruction.language,
       };
     }
@@ -264,8 +285,11 @@ export function contextAnnotations(app) {
 
   if (app.compare?.isActive) return pick(compareAnnotations(app, app.compare.active));
   if (app.selected) {
+    // One bay callout for context, not two: a close-up already has the exec
+    // panel and usually a sheet open, and six or seven cards around one robot
+    // is more of a reading task than a first-time visitor should be handed.
     return pick([...humanoidAnnotations(app, app.selected),
-      ...zoneAnnotations(app, app.selected.zone).slice(0, 2)]);
+      ...zoneAnnotations(app, app.selected.zone).slice(0, dense ? 2 : 1)]);
   }
   if (app.activeZone) return pick(zoneAnnotations(app, app.activeZone));
   return pick(facilityAnnotations(app));

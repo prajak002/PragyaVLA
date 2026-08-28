@@ -5,14 +5,16 @@
   "type": "module",
   "description": "PRAGYA VLA \u2014 Multilingual Motion Atlas. Interactive research visualisation of the BONE-SEED / MotionLang corpus on the Unitree G1.",
   "scripts": {
-    "data": "python3 tools/build_dataset.py",
+    "data": "python3 tools/build_motion_dataset.py",
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "shot": "node tools/shot.mjs",
     "verify": "vite build && node tools/verify.mjs",
     "bench": "vite build && node tools/bench.mjs",
-    "tourshots": "vite build && node tools/tourshots.mjs"
+    "tourshots": "vite build && node tools/tourshots.mjs",
+    "data:boneseed": "python3 tools/build_dataset.py",
+    "verify:joints": "python3 tools/verify_joint_order.py"
   },
   "dependencies": {
     "three": "^0.185.1",

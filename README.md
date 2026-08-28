@@ -13,7 +13,8 @@ Three.js / WebGL2. Vanilla ES modules. No backend.
 
 ```bash
 npm install
-npm run data      # build public/data/atlas.json from the source CSV
+npm run data      # convert the .npz corpus into motion blocks + atlas.json
+npm run verify:joints   # re-check the npz joint column order against known motions
 npm run dev       # http://localhost:5173
 npm run build && npm run preview
 npm run shot      # build, serve headless, photograph each framing
@@ -26,75 +27,104 @@ npm run tourshots # photograph the Auto Tour played from the top
 
 ## What is real, and what is not
 
-This project is about a research corpus, so the distinction between *recorded*,
-*derived* and *inferred* is enforced in the code and surfaced in the UI. In
-short:
-
 | Thing | Status |
 |---|---|
-| Taxonomy, counts, categories, languages, instructions, clip durations, actor anthropometry, prop lists | **Read from the CSV.** Nothing is typed in. |
-| Semantic action tokens | **Derived** from the corpus's own `move_name`, and labelled as such. |
+| Motion on screen | **Recorded.** 995 clips of AMASS / HumanML3D capture retargeted to the Unitree G1, played from their own joint streams. |
+| Taxonomy, counts, captions, clip durations | **Read from the corpus.** Nothing is typed in. |
+| Frame rate | **Measured**, not assumed — see below. |
+| Joint column order | **Verified**, not assumed — see below. |
 | The Unitree G1 | **The manufacturer's URDF** (`g1_23dof.urdf`) and its 29 meshes, BSD-3. Joint axes, origins and limits are Unitree's. |
-| Joint-level motion (`g1/csv/…`, `soma_uniform/bvh/…`) | **Not resident in this workspace.** Reported per clip; never silently substituted. |
-| Poses on screen | **Synthesised from recorded descriptors** while the joint files are absent, badged `POSE SYNTHESIS` everywhere they appear. |
-| The VLA pipeline | **A dataset-driven demonstration.** No model runs. The header says so permanently. |
-| SOMA Huma | **Adapter present, asset absent.** Reported as unavailable rather than faked with a recoloured G1. |
+| Six recorded DoF | **Reported, not dropped quietly.** See *29 in, 23 out*. |
+| Props on the bay mats | **Staging**, chosen per category, and labelled as such — this corpus records no props. |
+| The VLA pipeline | **A dataset-driven demonstration.** No model runs. |
+| SOMA Huma | **Adapter present, asset absent.** Reported as unavailable, never faked with a recoloured G1. |
 
 ### Corpus, as found
 
-`bones-seed-translated.csv` — 602 MB, 67 columns, **142,220 rows, 0 malformed**.
+`~/Downloads/motionlang_1000_check` — 1000 `.npz` (25 MB), 1000 preview `.mp4`,
+and `manifest.csv`. Sourced from the PragyaVLA G1 motions dataset.
 
-- **8 packages**: Locomotion 74,488 · Communication 21,493 · Interactions 14,643
-  · Dances 11,006 · Gaming 8,700 · Everyday 5,816 · Sport 3,993 · Other 2,081
-- **20 categories** (Basic Locomotion Neutral, Gestures, Object Manipulation,
-  Dancing, Object Interaction, …)
-- **5 languages**: English (source, 100%), Hindi, Bengali, Tamil (99.99% each),
-  Telugu (100%)
+- **10 categories**, ~100 clips each: combat · sports · dance · exercise ·
+  mimicry · affect · gesture · manipulation · posture · locomotion
+- **5 languages**, 200 clips each: English, Hindi, Bengali, Tamil, Telugu.
+  Each clip is captioned in **one** language and carries an English gloss.
+- **995 clips / 181,705 frames** survive; five are 2–19 frames long and are
+  skipped as too short to read as a motion, listed by name at build time.
+- Source archives: CMU 300 · KIT 227 · BMLmovi 122 · Eyes_Japan 116 ·
+  MPI_HDM05 85 · and ten more.
 
-> **This differs from the brief**, which assumed a 10 × 20 taxonomy (Locomotion,
-> Gesture, Object Manipulation, Sports, Combat, Dance, Exercise, Posture,
-> Affective, Mimicry — 20 clips each, 200 total) and 7 languages. The data has
-> no Combat, Exercise, Posture, Affective or Mimicry package, and 5 languages,
-> so the facility has 8 zones and 5 languages. Zones, humanoid allocation, props
-> and signage are all generated from whatever `atlas.json` contains — rebuild it
-> from a different CSV and the building rearranges itself.
+### Two things established by measurement, not assumption
 
-### Playback rate
+**Frame rate is 30 fps.** The `.npz` files carry no rate. Each paired preview
+video is 60 fps and holds *exactly twice* the frame count of its joint stream,
+so the motion is half that. `tools/build_motion_dataset.py` records both the
+number and how it was obtained, and the Data sheet shows it.
 
-The CSV carries `move_duration_frames` but **no frame-rate column**, so
-`PLAYBACK_FPS = 30` in `src/data/Dataset.js` is an application-side playback
-rate, not a dataset value. The Data sheet says this on screen.
-
----
-
-## Dropping in the real motion
-
-Every clip names its joint files. The loaders for both are written, complete and
-reachable — they are simply dormant because the files are not here.
+**Joint column order is the canonical Unitree G1 layout.** The 29 columns of
+`joint_angles` are unlabelled, and guessing a column order is precisely how you
+get a robot that moves wrongly while looking fine. `tools/verify_joint_order.py`
+checks the assumption against motions whose content is named in the filename:
 
 ```
-public/motion/
-  index.json                 # ["g1/csv/240918/xxx.csv", "soma_uniform/bvh/…", …]
-  g1/csv/<date>/<clip>.csv
-  soma_uniform/bvh/<date>/<clip>.bvh
+kick_high_left     OK   1.961 rad [ 3] left_knee       LEFT LEG
+                        1.900 rad [ 0] left_hip_pitch  LEFT LEG
+wave_both          OK   1.682 rad [16] left_shoulder_roll  LEFT ARM
+                        1.555 rad [22] right_shoulder_pitch RIGHT ARM
 ```
 
-`MotionLibrary` reads `index.json` once (one request, not 384 failures) and then
-resolves each clip highest-fidelity-first:
+A left kick excites the left leg, a two-handed wave both shoulders. The order
+also matches `g1_29dof.urdf` verbatim.
 
-1. `g1/csv/…` → `G1CsvLoader` — driven entirely by the file's own header row.
-   If the header does not name G1 joints it **throws, listing what it found**,
-   rather than guessing a column order.
-2. `soma_uniform/bvh/…` → `BvhLoader` + `MotionRetargeter` — joint
-   correspondence, per-DoF axis extraction onto the URDF's own axes, spine
-   collapse onto `waist_yaw`, unit detection. Root height is **never** copied;
-   it is solved from the G1's own link lengths.
-3. otherwise → `Synthesizer`, badged.
+### 29 in, 23 out
 
-No code change is needed. The provenance badges, the Data sheet and the census
-all switch by themselves.
+The recording is 29-DoF; this application's G1 is the 23-DoF variant. Six
+columns have no joint to drive, and none of them is discarded silently:
 
----
+| Recorded | Handling |
+|---|---|
+| `waist_roll`, `waist_pitch` | Become **whole-body lean** — the only way a 23-DoF torso can express them |
+| `left/right_wrist_pitch`, `..._yaw` | **Unmapped**, and reported in the Data sheet |
+
+Recorded angles are **not** clamped by this application's natural envelope —
+that guard exists to stop *synthesis* folding the robot through itself, and
+applying it to a real retarget would quietly rewrite the capture. The URDF's own
+limits still apply inside `setJointValue`.
+
+### Root height: contact or airborne
+
+Planting the lowest sole every frame is right for walking and kills every jump.
+Driving the root purely from the recording preserves jumps but makes a walk bob,
+because the pelvis rises and falls in stance too. So the loader takes the 10th
+percentile of recorded pelvis height as *stance*, stays in contact at or below
+it, and goes ballistic above it. Trajectories are **centred** on each humanoid's
+stage rather than started there — net displacement is 0.20 m at the median and
+7.95 m at the extreme, so the motion needs re-centring, never scaling.
+
+## Motion pipeline
+
+```
+manifest.csv + 995 .npz
+   └─ tools/build_motion_dataset.py
+        ├─ public/motion/g1/<id>.bin    packed joint stream, 14.2 MB total
+        ├─ public/motion/index.json     residency list
+        └─ public/data/atlas.json       taxonomy, captions, clip index
+```
+
+Block format, little-endian, structure-of-arrays so each block decodes in one
+pass:
+
+```
+'PG1M'  u16 version  u16 joints(29)  u32 frames  f32 fps  f32 quantum
+int16   [frames*29]  joint angles, radians = value / quantum
+float32 [frames*3]   pelvis position, metres, Z-up, as recorded
+int16   [frames*4]   base orientation (w,x,y,z), value / 32767
+```
+
+`MotionLibrary` resolves highest-fidelity-first — recorded block, then a
+per-clip CSV stream, then a SOMA BVH retarget, then metadata synthesis — and
+loads lazily, so only the clips actually on the floor are ever fetched. The
+synthesiser and the BVH retargeter remain in place as fallbacks for corpora that
+ship no joint data.
 
 ## Architecture
 
@@ -173,19 +203,28 @@ synthesiser has never seen.
 Measured on an Apple-silicon laptop at 1760×990, **48 humanoids**, top quality
 tier, one cold browser per framing (`npm run bench`):
 
-| framing | fps | draw calls | triangles (colour + shadow) |
-|---|---|---|---|
-| wide establishing | 60 | 365 | 3.01 M |
-| arena | 60 | 374 | 4.31 M |
-| bay | 60 | 228 | 4.55 M |
-| humanoid close-up | 60 | 209 | 4.54 M |
-| language comparison | 60 | 346 | 4.57 M |
-| VLA core | 60 | 361 | 3.79 M |
+| framing | fps | draw calls | triangles | LOD hi/lo | cam height |
+|---|---|---|---|---|---|
+| wide establishing | 60 | 347 | 3.01 M | 0 / 48 | 12.9 m |
+| arena | 60 | 381 | 4.31 M | 5 / 43 | 11.1 m |
+| bay | 60 | 188 | 3.77 M | 3 / 45 | 7.0 m |
+| bay, floor level | 60 | 173 | 4.54 M | 6 / 42 | 1.9 m |
+| humanoid close-up | 59 | 181 | 4.28 M | 5 / 43 | 1.8 m |
+| language comparison | 60 | 347 | 3.01 M | 0 / 48 | 12.9 m |
+| VLA core | 60 | 347 | 4.05 M | 4 / 44 | 6.6 m |
+| entry | 60 | 439 | 3.53 M | 2 / 46 | 2.4 m |
+| gallery | 60 | 336 | 3.01 M | 0 / 48 | 8.5 m |
 
-The full 88 s Auto Tour holds 60 fps throughout (`npm run verify` prints it shot
-by shot). **Measure cold, one case per browser** — sustained rendering drops this
-laptop's GPU clock and every case after the first in a shared session reads low
-regardless of what it is doing.
+The low, across-the-floor framings are in the set deliberately: they stand near
+the floor looking the length of the hall rather than down into a bay, see much
+further, and were not represented in the first version of this table.
+
+**Measure cold, one case per browser, on an idle machine.** Sustained rendering
+drops this laptop's GPU clock, and once it is loaded the instrument stops being
+trustworthy at all: in a back-to-back profiling run late in a session,
+*disabling* the troupe update measured slower than leaving it on. If your
+numbers move when the work does not, let the machine cool before drawing
+conclusions.
 
 Five things got 48 articulated robots to 60 fps, in order of size:
 
@@ -231,6 +270,7 @@ A 112 m hall orbited around one pivot is unusable, so navigation is a system:
 | Plan (bottom left) | Click any bay to fly to it, or any floor point to travel |
 | `1`–`8` · `[` `]` | Jump to a bay · step around the ring |
 | `F` `G` `C` `R` `Esc` | Frame · follow · core · overview · clear |
+| `Tab` / `⇧Tab` | Next / previous panel (Motion Atlas → Inspect → Language → Compare → VLA → Data, then closed) |
 | `?` `M` `N` `Space` | Controls · plan · annotation density · next chapter |
 
 Hovering names what is under the pointer; the hint line says what to do next.
@@ -318,8 +358,14 @@ real position.
 - **Inspect** — instruction, action, clip, motion source, performer
   anthropometry, embodiment status, overlay toggles, camera actions.
 - **Language** — corpus-wide coverage, then every language for the selected
-  clip; `Stage on the carpet` puts one humanoid per available translation in a
-  row on one clock.
+  clip. **This corpus captions each clip exactly once** (a native caption plus
+  an English gloss), so "the same motion in five languages" does not exist in
+  it. The staging button puts one take *per language from a single category* on
+  the carpet instead — five different clips — and every surface says which of
+  the two comparisons you are looking at:
+  `sameClip: true` one clip several ways, shared clock;
+  `sameClip: false` different takes, independent clocks.
+  `npm run verify` asserts the staged row matches its own claim.
 - **Compare** — pick 2–4 clips; staged side by side, synchronised.
 - **Skeleton** — skeleton, joint frames, root path, hand trajectories, foot
   contacts and facing vector, chosen per package.

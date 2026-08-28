@@ -2,13 +2,13 @@
  * MotionLibrary — decides what actually drives a humanoid, and says so.
  *
  * Resolution order, highest fidelity first:
- *   1. g1/csv/…            the corpus's own retargeted G1 joint stream
- *   2. soma_uniform/bvh/…  the captured skeleton, retargeted here
- *   3. metadata synthesis  derived from the clip's recorded descriptors
+ *   1. motion/g1/*.bin     the corpus's retargeted G1 joint stream, resident
+ *   2. g1/csv/…            a per-clip CSV joint stream, if one is supplied
+ *   3. soma_uniform/bvh/…  a captured skeleton, retargeted here
+ *   4. metadata synthesis  derived from the clip's recorded descriptors
  *
- * Steps 1 and 2 need files that are NOT resident in this workspace. Their
- * absence is reported per clip and shown in the UI — never papered over, and
- * never resolved by playing some other clip's motion.
+ * A clip whose stream is missing is reported per clip and shown in the UI —
+ * never papered over, and never resolved by playing some other clip's motion.
  *
  * Residency is read from public/motion/index.json (a flat list of the relative
  * paths present) so a missing corpus costs one request, not 384 failures. Drop
@@ -16,12 +16,14 @@
  * troupe switches to captured motion with no code change.
  */
 import { SynthesizedMotion } from './Synthesizer.js';
+import { loadG1Bin } from './G1BinLoader.js';
 import { loadG1Csv } from './G1CsvLoader.js';
 import { loadBvh } from './BvhLoader.js';
 import { MotionRetargeter } from './Retargeter.js';
 import { PLAYBACK_FPS } from '../data/Dataset.js';
 
 export const PROVENANCE = {
+  'g1-bin': { label: 'RECORDED G1 JOINT STREAM', short: 'RECORDED', captured: true },
   'g1-csv': { label: 'G1 JOINT STREAM', short: 'RECORDED', captured: true },
   'soma-bvh': { label: 'SOMA BVH → G1 RETARGET', short: 'RETARGETED', captured: true },
   synthesized: { label: 'POSE SYNTHESIS FROM METADATA', short: 'SYNTHESIZED', captured: false },
@@ -58,6 +60,7 @@ export class MotionLibrary {
 
   /** What WOULD drive this clip, without loading anything. For the HUD. */
   provenanceOf(clip) {
+    if (this.has(clip.sources?.g1Bin)) return 'g1-bin';
     if (this.has(clip.sources?.g1Csv)) return 'g1-csv';
     if (this.has(clip.sources?.somaUniformBvh)) return 'soma-bvh';
     return 'synthesized';
@@ -66,16 +69,18 @@ export class MotionLibrary {
   /** Corpus-wide residency summary, shown verbatim in the data panel. */
   residencySummary() {
     const clips = this.dataset.clips;
-    let g1 = 0, bvh = 0;
+    let bin = 0, g1 = 0, bvh = 0;
     for (const c of clips) {
-      if (this.has(c.sources?.g1Csv)) g1++;
+      if (this.has(c.sources?.g1Bin)) bin++;
+      else if (this.has(c.sources?.g1Csv)) g1++;
       else if (this.has(c.sources?.somaUniformBvh)) bvh++;
     }
     return {
       sampled: clips.length,
+      g1Bin: bin,
       g1Csv: g1,
       somaBvh: bvh,
-      synthesized: clips.length - g1 - bvh,
+      synthesized: clips.length - bin - g1 - bvh,
       residentFiles: this.resident ? this.resident.size : 0,
     };
   }
@@ -86,8 +91,15 @@ export class MotionLibrary {
     const actor = this.dataset.actor(clip.actorUid);
     let motion = null;
 
+    const binPath = clip.sources?.g1Bin;
+    if (this.has(binPath)) {
+      try {
+        motion = await loadG1Bin(this.root + binPath, clip);
+      } catch (e) { this.errors.push({ clip: clip.id, path: binPath, error: e.message }); }
+    }
+
     const g1Path = clip.sources?.g1Csv;
-    if (this.has(g1Path)) {
+    if (!motion && this.has(g1Path)) {
       try {
         motion = await loadG1Csv(this.root + g1Path, { fps: PLAYBACK_FPS, clip });
       } catch (e) { this.errors.push({ clip: clip.id, path: g1Path, error: e.message }); }

@@ -73,7 +73,17 @@ export class Annotations {
     root.append(this.layer);
   }
 
-  get budget() { return this.density === 'all' ? 14 : this.density === 'key' ? 7 : 0; }
+  /**
+   * How many callouts to draw. Deliberately tighter when a humanoid is
+   * selected: that framing already carries the execution panel and usually an
+   * open sheet, so the overlay has to earn every card rather than fill the
+   * space it can find.
+   */
+  get budget() {
+    if (this.density === 'off') return 0;
+    if (this.density === 'all') return 14;
+    return this.app.selected ? 5 : 7;
+  }
 
   setDensity(d) {
     this.density = d;

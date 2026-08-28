@@ -13,6 +13,76 @@ await page.addInitScript(() => { try { localStorage.setItem('pragya.seen','1'); 
 await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__pragya, null, { timeout: 90000 });
 
+// ---------------------------------------------------------------- input
+// REAL pointer and keyboard input, not API calls.
+//
+// Everything else in this file drives the app through its own methods, which is
+// exactly how a full-screen overlay with pointer-events:auto shipped unnoticed:
+// it swallowed every click meant for a robot or the bar, and no test noticed
+// because no test clicked. These do.
+{
+  let fail = 0;
+
+  // The splash is dismissed a beat after the app object exists, and a user
+  // cannot click through it while it is up either. Wait for it, then assert
+  // that NOTHING else is in the way.
+  await page.waitForSelector('#boot.done', { timeout: 15000 });
+
+  // 1. Nothing invisible may cover the middle of the canvas.
+  const atCentre = await page.evaluate(() => {
+    const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    return { tag: el?.tagName, cls: el?.className?.toString?.() || '' };
+  });
+  const centreOk = atCentre.tag === 'CANVAS';
+  if (!centreOk) fail++;
+  console.log(`input  canvas reachable at centre: ${centreOk ? 'yes' : `NO — blocked by <${atCentre.tag} class="${atCentre.cls}">`}`);
+
+  // 2. Clicking a bar button must open its panel.
+  await page.evaluate(() => window.__pragya.__ui.closeSheet());
+  await page.click('.bar button[data-key="data"]');
+  await page.waitForTimeout(250);
+  const sheetAfterClick = await page.evaluate(() => window.__pragya.__ui.sheet);
+  if (sheetAfterClick !== 'data') fail++;
+  console.log(`input  bar click opens its panel: ${sheetAfterClick === 'data' ? 'yes' : `NO (sheet=${sheetAfterClick})`}`);
+
+  // 3. Tab / Shift-Tab must step the panels.
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(180);
+  const afterTab = await page.evaluate(() => window.__pragya.__ui.sheet);
+  await page.keyboard.press('Shift+Tab');
+  await page.waitForTimeout(180);
+  const afterShiftTab = await page.evaluate(() => window.__pragya.__ui.sheet);
+  const tabOk = afterTab !== 'data' && afterShiftTab === 'data';
+  if (!tabOk) fail++;
+  console.log(`input  Tab steps panels: ${tabOk ? 'yes' : `NO (${sheetAfterClick} -> ${afterTab} -> ${afterShiftTab})`}`);
+
+  // 4. Clicking a humanoid on screen must select it.
+  await page.evaluate(() => {
+    const a = window.__pragya;
+    a.__ui.closeSheet();
+    a.select(null);
+    const h = a.troupe.humanoids[4];
+    a.director.flyTo(a.director.humanoidFraming(h), { duration: 0.01 });
+  });
+  await page.waitForTimeout(1800);
+  const pt = await page.evaluate(() => {
+    const a = window.__pragya, h = a.troupe.humanoids[4];
+    const v = a._annV.clone().copy(h.root.position);
+    v.y += h.instance.height * 0.5;
+    v.project(a.camera);
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, id: h.id };
+  });
+  await page.mouse.click(pt.x, pt.y);
+  await page.waitForTimeout(350);
+  const picked = await page.evaluate(() => window.__pragya.selected?.id || null);
+  const clickOk = picked === pt.id;
+  if (!clickOk) fail++;
+  console.log(`input  click selects a humanoid: ${clickOk ? `yes (${picked})` : `NO (expected ${pt.id}, got ${picked})`}`);
+
+  console.log(fail ? `INPUT FAILURES: ${fail}` : 'input: pointer and keyboard reach the scene and the chrome');
+  await page.evaluate(() => window.__pragya.select(null));
+}
+
 // Onboarding, help, and every story chapter.
 await page.evaluate(() => { const u = window.__pragya.__ui; u.onboardEl.hidden = false; });
 await page.waitForTimeout(200);
@@ -56,6 +126,34 @@ const langs = await page.evaluate(() => {
   return { chips: btns.length, text: document.querySelector('.native-line')?.textContent?.slice(0, 40) };
 });
 console.log(`language chips: ${langs.chips}, instruction renders: ${JSON.stringify(langs.text)}`);
+
+// Cross-language comparison must stage what it claims. This corpus captions
+// each clip once, so a "same clip, five languages" row is impossible here and
+// the app has to say so rather than quietly staging two robots.
+{
+  const r = await page.evaluate(async () => {
+    const a = window.__pragya;
+    const multi = a.dataset.multilingualClip();
+    const active = await a.compare.languagesBest(a.layout.zones[0].name);
+    const out = {
+      multilingualClipExists: !!multi,
+      sameClip: active?.sameClip,
+      staged: active?.entries.length,
+      languages: active?.entries.map((e) => e.instruction.language),
+      distinctClips: new Set(active?.entries.map((e) => e.clip?.id)).size,
+      missing: (active?.missing || []).length,
+    };
+    a.compare.end();
+    return out;
+  });
+  const claimsOk = r.sameClip === !!r.multilingualClipExists;
+  const honest = r.sameClip ? r.distinctClips === 1 : r.distinctClips === r.staged;
+  console.log(`compare-languages staged=${r.staged} languages=${r.languages.join(',')} `
+    + `sameClip=${r.sameClip} distinctClips=${r.distinctClips} missing=${r.missing}`);
+  console.log(claimsOk && honest
+    ? 'compare-languages: the mode matches what the corpus supports'
+    : 'COMPARE-LANGUAGES FAILURE: the staged row does not match its own claim');
+}
 
 // Annotation layer: every context, every density, nothing buried.
 {

@@ -17,8 +17,13 @@ const CASES = {
   arena:   `a.select(null);a.director.flyToPreset('ARENA',{duration:0.01});`,
   zone:    `a.select(a.troupe.humanoids[4]);a.director.flyToPreset('ZONE_LOCOMOTION',{duration:0.01});`,
   closeup: `const h=a.troupe.humanoids[4];a.select(h);a.director.flyTo(a.director.humanoidFraming(h),{duration:0.01});`,
-  compare: `a.compare.languages(a.dataset.clips.find(c=>a.dataset.instructionsFor(c).every(i=>i.available))).then(()=>a.director.flyTo(a.compare.framing(),{duration:0.01}));`,
+  compare: `a.compare.languagesBest(a.layout.zones[0].name).then(()=>a.director.flyTo(a.compare.framing(),{duration:0.01}));`,
   core:    `a.select(a.troupe.humanoids[4]);a.director.flyToPreset('VLA_CORE',{duration:0.01});`,
+  // The _LOW presets stand near the floor looking ACROSS the hall rather than
+  // down into a bay, so they see much further and were not represented here.
+  bayLow:  `const z=a.layout.zones[2];a.setActiveZone(z);a.director.flyToPreset('ZONE_'+z.id.toUpperCase()+'_LOW',{duration:0.01});`,
+  entry:   `a.select(null);a.director.flyToPreset('ENTRY',{duration:0.01});`,
+  gallery: `a.select(null);a.director.flyToPreset('GALLERY',{duration:0.01});`,
 };
 const only = process.argv[2];
 const names = only ? [only] : Object.keys(CASES);
@@ -39,9 +44,13 @@ await p.goto(`http://localhost:${PORT}/`,{waitUntil:'load'});
     const a = window.__pragya;
     a.renderer.render(a.scene, a.camera);
     return { fps: a.fps, calls: a.renderer.info.render.calls,
-             tris: a.renderer.info.render.triangles, tier: a.quality.tier.name };
+             tris: a.renderer.info.render.triangles, tier: a.quality.tier.name,
+             hi: a.troupe.field.drawn?.hi ?? 0, lo: a.troupe.field.drawn?.lo ?? 0,
+             camY: +a.camera.position.y.toFixed(1) };
   });
-  console.log(`${name.padEnd(8)} fps=${String(r.fps).padStart(2)}  tier=${r.tier}  drawCalls=${r.calls}  triangles=${(r.tris/1e6).toFixed(2)}M`);
+  console.log(`${name.padEnd(8)} fps=${String(r.fps).padStart(2)}  tier=${r.tier}  `
+    + `calls=${String(r.calls).padStart(4)}  tris=${(r.tris/1e6).toFixed(2)}M  `
+    + `lod hi/lo=${r.hi}/${r.lo}  camY=${r.camY}`);
   await b.close();
 }
 server.kill();

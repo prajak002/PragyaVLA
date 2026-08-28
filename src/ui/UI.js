@@ -78,6 +78,7 @@ export class UI {
       else if (e.code === 'KeyH') this.toggleHelp();
       else if (e.code === 'KeyM') this.mapEl.classList.toggle('hidden');
       else if (e.code === 'KeyN') this.cycleAnnotations();
+      else if (e.code === 'Tab') { this.stepSheet(e.shiftKey ? -1 : 1); e.preventDefault(); }
     });
 
     // Any hand on the camera ends the tour — see CameraDirector's cancel hook.
@@ -100,7 +101,8 @@ export class UI {
   _minimapEl() {
     this.mapEl = el('div', { class: 'map' },
       this.minimap.element,
-      el('div', { class: 'map-legend', text: 'click a bay · 1–8 · [ ]' }));
+      el('div', { class: 'map-legend',
+        text: `click a bay · ${this.minimap.bayKeys} · [ ]` }));
     return this.mapEl;
   }
 
@@ -176,9 +178,10 @@ export class UI {
       ['Drag', 'Orbit'], ['Right-drag', 'Pan across the floor'], ['Scroll', 'Zoom to pointer'],
       ['W A S D', 'Fly'], ['Q / E', 'Down / up'], ['Shift', 'Sprint'],
       ['Double-click floor', 'Travel there'], ['Click robot', 'Inspect'],
-      ['1 – 8', 'Go to bay'], ['[ / ]', 'Previous / next bay'],
+      [this.minimap.bayKeys.replace('-', ' – '), 'Go to bay'], ['[ / ]', 'Previous / next bay'],
       ['F', 'Frame selection'], ['G', 'Follow selection'], ['C', 'VLA core'],
       ['R', 'Reset to overview'], ['Esc', 'Clear selection'],
+      ['Tab / ⇧Tab', 'Next / previous panel'],
       ['M', 'Toggle plan'], ['N', 'Annotation density'], ['?', 'This panel'],
       ['Space', 'Next chapter (in the story)'],
     ];
@@ -216,7 +219,7 @@ export class UI {
           + `was recorded with — in ${d.languages.length} languages.` }),
         el('div', { class: 'ob-grid' },
           el('div', {}, el('b', { text: 'Look' }), el('span', { text: 'Drag to orbit, right-drag to pan, scroll to zoom.' })),
-          el('div', {}, el('b', { text: 'Move' }), el('span', { text: 'WASD to fly. Double-click the floor to travel. 1–8 for bays.' })),
+          el('div', {}, el('b', { text: 'Move' }), el('span', { text: `WASD to fly. Double-click the floor to travel. ${this.minimap.bayKeys} for bays.` })),
           el('div', {}, el('b', { text: 'Ask' }), el('span', { text: 'Click any robot to see its instruction, action and motion source.' }))),
         el('div', { class: 'ob-ctl' },
           el('button', { class: 'primary', type: 'button', text: 'Take the guided story',
@@ -367,6 +370,25 @@ export class UI {
       b.setAttribute('aria-pressed', String(k === name));
     }
     this.renderSheet();
+  }
+
+  /**
+   * Step through the panels with Tab / Shift-Tab.
+   *
+   * Only the six that open a panel are in the ring — Story, Explore, Skeleton,
+   * Notes and Auto Tour are modes and toggles, not tabs, and cycling into them
+   * would start a film or reset the camera rather than show you something.
+   */
+  get sheetOrder() { return ['atlas', 'inspect', 'language', 'compare', 'vla', 'data']; }
+
+  stepSheet(dir) {
+    const order = this.sheetOrder;
+    const at = order.indexOf(this.sheet);
+    if (at === -1) { this.openSheet(order[dir > 0 ? 0 : order.length - 1]); return; }
+    const next = at + dir;
+    // Past either end, close — so Tab can also get you back to a clear view.
+    if (next < 0 || next >= order.length) { this.closeSheet(); this.hint('Panels closed — Tab to reopen'); return; }
+    this.openSheet(order[next]);
   }
 
   closeSheet() {
@@ -532,7 +554,7 @@ export class UI {
 
     b.append(section('camera'));
     const cam = el('div', { class: 'chips' },
-      el('button', { class: 'chip', type: 'button', text: 'Close-up', onclick: () => this.app.director.flyTo(this.app.director.humanoidFraming(h), { duration: 1.8 }) }),
+      el('button', { class: 'chip', type: 'button', text: 'Close-up', onclick: () => this.app.director.flyTo(this.app.director.humanoidFraming(h, { panelSide: this.app.overlays.flags.panel }), { duration: 1.8 }) }),
       el('button', { class: 'chip', type: 'button', text: 'Follow', onclick: () => this.app.director.followHumanoid(h) }),
       el('button', { class: 'chip', type: 'button', text: 'Skeleton view', onclick: () => { this.app.overlays.setFlag('skeleton', true); this.app.director.flyTo(this.app.director.humanoidFraming(h, { distance: 2.2, azimuth: 1.9 }), { duration: 1.8 }); } }),
       el('button', { class: 'chip', type: 'button', text: 'Release', onclick: () => this.app.director.release() }));
@@ -545,10 +567,18 @@ export class UI {
     const h = app.selected;
     this.sheetTitle.textContent = 'Cross-language comparison';
     const b = this.sheetBody;
+    const multi = app.dataset.multilingualClip();
     b.append(el('div', { class: 'note info' },
       `The corpus carries ${app.dataset.languages.length} languages: `
-      + `${app.dataset.languages.map((l) => `${l.name} (${l.nativeName})`).join(', ')}. `
-      + 'English is the source; the rest are translations of the same recorded description.'));
+      + `${app.dataset.languages.map((l) => `${l.name} (${l.nativeName})`).join(', ')}.`));
+    b.append(el('div', { class: multi ? 'note info' : 'note' },
+      multi
+        ? 'Clips in this corpus carry several translations, so the same motion can be '
+          + 'compared across languages directly.'
+        : 'Each clip here is captioned in exactly ONE language, plus an English gloss. '
+          + 'No clip carries all five, so the same motion cannot be compared across '
+          + 'languages — what can be compared is one take per language from the same '
+          + 'category. The staging button below does that, and says so.'));
 
     b.append(section('coverage across the corpus'));
     for (const l of app.dataset.languages) {
@@ -580,9 +610,10 @@ export class UI {
 
     b.append(el('div', { class: 'chips', style: 'margin-top:14px' },
       el('button', {
-        class: 'chip', type: 'button', text: 'Stage on the carpet',
+        class: 'chip', type: 'button',
+        text: multi ? 'Stage this clip in every language' : 'Stage one take per language',
         onclick: async () => {
-          await app.compare.languages(clip);
+          await app.compare.languagesBest(clip.package);
           app.director.flyTo(app.compare.framing(), { duration: 2.4 });
           this.openSheet('compare');
         },
@@ -598,15 +629,32 @@ export class UI {
 
     if (active) {
       b.append(el('div', { class: 'chips' },
-        el('span', { class: 'tag ok', text: active.kind === 'languages' ? 'language comparison' : 'motion comparison' })));
+        el('span', { class: 'tag ok', text: active.kind === 'languages' ? 'language comparison' : 'motion comparison' }),
+        active.kind === 'languages'
+          ? el('span', { class: `tag ${active.sameClip ? 'ok' : 'warn'}`,
+            text: active.sameClip ? 'same clip' : 'different takes' })
+          : null));
       if (active.kind === 'languages') {
-        b.append(section(`${active.clip.semanticAction}`));
+        b.append(active.sameClip
+          ? el('div', { class: 'note info', text: 'One clip, one humanoid per available translation, on a shared clock.' })
+          : el('div', { class: 'note', text:
+            `No clip in this corpus is captioned in more than one language, so these are `
+            + `${active.entries.length} different takes from ${active.category || 'the corpus'}, `
+            + `one per language. Their clocks are independent — the clips are different lengths.` }));
+        b.append(section(active.sameClip ? active.clip.semanticAction : `${active.category || 'corpus'} · one take per language`));
         for (const e of active.entries) {
-          b.append(el('div', { class: 'chips' }, el('span', { class: 'tag dim', text: `${e.instruction.nativeName} · ${e.humanoid.id}` })));
-          b.append(el('div', { class: 'native', text: e.instruction.text }));
+          b.append(el('div', { class: 'chips' },
+            el('span', { class: 'tag dim', text: `${e.instruction.nativeName} · ${e.humanoid.id}` })));
+          if (!active.sameClip && e.clip) {
+            b.append(el('div', { class: 'm', style: 'font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;color:var(--dim);text-transform:uppercase;margin-bottom:4px',
+              text: `${e.clip.semanticAction.replace(/_/g, ' ')} · ${e.clip.durationFrames} frames` }));
+          }
+          b.append(el('div', { class: 'native', lang: e.instruction.language, text: e.instruction.text }));
         }
         if (active.missing.length) {
-          b.append(el('div', { class: 'note', text: `Not staged (no text in this row): ${active.missing.map((m) => m.languageName).join(', ')}` }));
+          b.append(el('div', { class: 'note', text:
+            `Not staged: ${active.missing.map((m) => m.languageName).join(', ')} — `
+            + (active.sameClip ? 'no text in this row' : 'no take in this category') }));
         }
       } else {
         for (const e of active.entries) {
@@ -729,10 +777,17 @@ export class UI {
     }
 
     b.append(section('motion residency'));
-    b.append(row('G1 joint streams', num(res.g1Csv)));
+    b.append(row('recorded G1 streams', num(res.g1Bin)));
+    b.append(row('G1 joint CSV', num(res.g1Csv)));
     b.append(row('SOMA BVH', num(res.somaBvh)));
     b.append(row('metadata synthesis', num(res.synthesized)));
     b.append(row('resident files', num(res.residentFiles)));
+    if (res.g1Bin) {
+      b.append(el('div', { class: 'note info' },
+        `${num(res.g1Bin)} clips play their recorded G1 joint stream directly — `
+        + 'the angles are the retarget\'s, interpolated between frames, and not '
+        + 'clamped by this application.'));
+    }
     if (!res.residentFiles) {
       b.append(el('div', { class: 'note' },
         'No joint-level motion files are present. The corpus names one per clip '
@@ -752,8 +807,17 @@ export class UI {
     }
 
     b.append(section('playback'));
-    b.append(row('rate', `${PLAYBACK_FPS} fps`));
-    b.append(el('div', { class: 'gloss', text: 'The source CSV carries move_duration_frames but no frame-rate column, so this is an application-side playback rate, not a dataset value.' }));
+    b.append(row('rate', `${m.fps || PLAYBACK_FPS} fps`));
+    b.append(el('div', { class: 'gloss', text: m.fpsSource
+      || 'application-side playback rate; the source states none' }));
+    if (m.jointsRecorded) {
+      b.append(section('joint mapping'));
+      b.append(row('recorded', `${m.jointsRecorded} DoF`));
+      b.append(row('driven', `${m.jointsDriven} DoF`));
+      b.append(el('div', { class: 'gloss', text:
+        `Unmapped on the 23-DoF G1: ${(m.unmappedJoints || []).join(', ')}. `
+        + 'Waist roll and pitch are carried as whole-body lean; wrist pitch and yaw have no counterpart.' }));
+    }
   }
 
   // ----------------------------------------------------------- timeline

@@ -13,7 +13,13 @@
  *      uses PLAYBACK_FPS below and says so in the UI.
  */
 
-/** Playback rate. NOT from the dataset — the source CSV carries no fps column. */
+/**
+ * Fallback playback rate for a clip that states none.
+ *
+ * The resident corpus DOES carry a rate: 30 fps, established by measurement —
+ * each clip's preview video is 60 fps with exactly twice the frame count of its
+ * joint stream. Clips carry it per-clip in `fps`; this is only the fallback.
+ */
 export const PLAYBACK_FPS = 30;
 
 export class Dataset {
@@ -52,6 +58,16 @@ export class Dataset {
   }
 
   clip(id) { return this.byId.get(id) || null; }
+
+  /**
+   * The language a clip was actually captioned in. Every clip also carries an
+   * English gloss, so "the first language with text" is not the same thing as
+   * "the language this take was written in".
+   */
+  primaryLanguage(clip) {
+    const keys = Object.keys(clip.descriptions || {});
+    return keys.find((k) => k !== 'en') || keys[0] || 'en';
+  }
   package(name) { return this.packages.find((p) => p.name === name) || null; }
   clipsIn(pkgName) { return this.byPackage.get(pkgName) || []; }
   actor(uid) { return this.actorByUid.get(uid) || null; }
@@ -79,6 +95,35 @@ export class Dataset {
   /** Every language that actually carries an instruction for this clip. */
   instructionsFor(clip, variant = 0) {
     return this.languages.map((l) => this.instruction(clip, l.id, variant));
+  }
+
+  /**
+   * One clip per language, all from the same category.
+   *
+   * This corpus captions each clip EXACTLY ONCE — a native caption plus an
+   * English gloss — so "the same motion in five languages" does not exist in
+   * it, and pretending otherwise would be the sort of claim this application
+   * is built to avoid. What the data does support is the honest neighbour of
+   * that comparison: five different takes of the same KIND of action, each
+   * carrying the instruction in a different language. Callers must label it as
+   * such; `sameClip` on the result says which of the two it is.
+   */
+  languageSet(categoryName = null) {
+    const pool = categoryName ? this.clipsIn(categoryName) : this.clips;
+    const out = [];
+    for (const lang of this.languages) {
+      const clip = pool.find((c) => this.primaryLanguage(c) === lang.id
+        && (c.descriptions[lang.id] || [])[0]);
+      if (clip) out.push({ language: lang.id, clip });
+    }
+    return out;
+  }
+
+  /** A clip captioned in more than one language, if the corpus has any. */
+  multilingualClip() {
+    const ids = this.languages.map((l) => l.id);
+    return this.clips.find((c) => ids.filter((l) => (c.descriptions[l] || [])[0]).length
+      >= Math.min(3, ids.length)) || null;
   }
 
   /**

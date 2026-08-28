@@ -124,12 +124,16 @@ export class AutoTour {
       {
         duration: 7,
         shot: 'SHOT 13 · CROSS-LANGUAGE',
-        line: 'One motion. Every language the corpus records it in.',
-        sub: 'same clip, same clock, one humanoid per available translation',
+        line: 'One kind of action. Every language the corpus records it in.',
+        sub: (() => {
+          const multi = app.dataset.multilingualClip();
+          return multi
+            ? 'one clip, one humanoid per available translation, one clock'
+            : 'each clip is captioned in one language — so these are different takes '
+              + 'of the same category, one per language';
+        })(),
         async enter() {
-          const clip = app.dataset.clips.find((c) => app.dataset.instructionsFor(c).every((i) => i.available))
-            || app.dataset.clips[0];
-          await app.compare.languages(clip);
+          await app.compare.languagesBest(big[0].name);
           app.director.flyTo(app.compare.framing(), { duration: 3.0 });
         },
       },

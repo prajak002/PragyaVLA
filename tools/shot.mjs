@@ -92,8 +92,7 @@ for (const key of SHOTS) {
       return true;
     }
     if (k === 'COMPARE_LANG') {
-      const clip = a.dataset.clips.find((c) => a.dataset.instructionsFor(c).every((i) => i.available));
-      return a.compare.languages(clip).then(() => {
+      return a.compare.languagesBest(a.layout.zones[0].name).then(() => {
         a.director.flyTo(a.compare.framing(), { duration: 0.01 });
         return true;
       });

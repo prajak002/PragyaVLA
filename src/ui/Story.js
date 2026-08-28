@@ -50,7 +50,7 @@ export function buildStory(app) {
         `Use the plan in the corner, or press 1–${zones.length}, to move between bays. `
         + `[ and ] step around the ring.`,
       ],
-      hint: `Click any bay on the plan, or press 1–${zones.length}`,
+      hint: `Click any bay on the plan, or press ${zones.length > 9 ? '1–9 and 0' : `1–${zones.length}`}`,
       enter() {
         app.setActiveZone(null);
         app.director.flyToPreset('GLOBAL_OVERVIEW', { duration: 2.2 });
@@ -93,17 +93,18 @@ export function buildStory(app) {
       id: 'language',
       title: 'Language is the conditioning layer',
       body: [
-        `The same motion carries a different instruction in each language the corpus `
-        + `records: ${langs.map((l) => `${l.name} (${l.nativeName})`).join(', ')}. English is `
-        + `the source; the rest are translations of the same recorded description.`,
-        `Here is one clip staged with one humanoid per available translation, all on `
-        + `a single clock — same action, five languages.`,
+        `The corpus carries ${langs.length} languages: `
+        + `${langs.map((l) => `${l.name} (${l.nativeName})`).join(', ')}. Each clip is `
+        + `captioned in exactly ONE of them, plus an English gloss — so "the same motion `
+        + `in five languages" is not something this data contains, and this view does not `
+        + `pretend otherwise.`,
+        `What it does contain is five takes of the same kind of action, one per language. `
+        + `That is what is staged here: ${big.name.toLowerCase()}, five different clips, `
+        + `five languages, each robot carrying its own recorded instruction.`,
       ],
-      hint: 'Open the Language sheet for coverage and the full text',
+      hint: 'Different takes, same category — the plates name each language',
       async enter() {
-        const clip = app.dataset.clips.find((c) => app.dataset.instructionsFor(c).every((i) => i.available))
-          || app.dataset.clips[0];
-        await app.compare.languages(clip);
+        await app.compare.languagesBest(big.name);
         app.director.flyTo(app.compare.framing(), { duration: 2.4 });
       },
     }),
@@ -131,14 +132,21 @@ export function buildStory(app) {
       title: 'Where the movement comes from',
       body: [
         res.residentFiles
-          ? `${n(res.g1Csv)} clips are playing their recorded G1 joint stream and `
-            + `${n(res.somaBvh)} are retargeted from captured SOMA BVH.`
+          ? `Every humanoid here is playing a recorded G1 joint stream — `
+            + `${n(res.g1Bin + res.g1Csv)} of them, retargeted from AMASS/HumanML3D `
+            + `capture to the Unitree G1 at ${d.meta.fps || 30} fps. The angles you see are `
+            + `the retarget's own, interpolated between frames and not clamped by this app.`
           : `The corpus names a joint-level file for every clip, but those files are `
             + `not in this workspace. Rather than stand still or quietly play something `
             + `else, each pose is derived from the clip's recorded descriptors — movement `
             + `type, body position, duration, and the performer's real limb measurements.`,
-        `Every surface showing a derived pose is badged POSE SYNTHESIS. Drop the real `
-        + `motion trees in and the whole troupe switches over with no code change.`,
+        res.residentFiles
+          ? `The recording is 29-DoF and this G1 is the 23-DoF variant, so six columns `
+            + `have no joint to drive: waist roll and pitch become whole-body lean, and `
+            + `wrist pitch and yaw are unmapped. That is stated in the Data sheet rather `
+            + `than hidden.`
+          : `Every surface showing a derived pose is badged POSE SYNTHESIS. Drop the real `
+            + `motion trees in and the whole troupe switches over with no code change.`,
       ],
       hint: 'Open the Data sheet for the full provenance record',
       enter() {

@@ -332,7 +332,9 @@ export class Arena {
     this.active = name;
     for (const p of this.pylons) {
       const on = p.zone.name === name;
-      p.node.material.emissiveIntensity = on ? 2.4 : 0.9;
+      // Capped: at 2.4 the active pylon's node blooms into a blown white disc
+      // that swallows whatever chrome sits behind it.
+      p.node.material.emissiveIntensity = on ? 1.35 : 0.75;
       p.halo.material.opacity = on ? 0.9 : 0.45;
       p.line.material.opacity = on ? 0.62 : 0.13;
       p.face.setOpacity(1);

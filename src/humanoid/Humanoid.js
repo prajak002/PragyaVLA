@@ -121,9 +121,29 @@ export class Humanoid {
     if (this.t < 0) this.t += d * Math.ceil(-this.t / d);
 
     const pose = this.motion.sample(this.t, this.pose);
-    this.instance.applyPose(pose, dt);
+    // Recorded streams are trusted; only synthesis is held to the natural envelope.
+    this.instance.applyPose(pose, dt, !this.motion.trusted);
 
-    const at = this._pathAt(pose.travel);
+    // A recorded clip carries its own root trajectory, so it is laid down in
+    // the stage's frame rather than wrapped onto the stage's loop. The loop is
+    // only for motion that states a travel distance but no path.
+    let at;
+    if (this.motion.trajectory === 'planar') {
+      const c = Math.cos(this.stage.heading), sn = Math.sin(this.stage.heading);
+      at = {
+        x: this.stage.position.x + pose.travel * c - pose.strafe * sn,
+        z: this.stage.position.z + pose.travel * sn + pose.strafe * c,
+        heading: this.stage.heading,
+      };
+      const heading = at.heading + pose.yaw;
+      this.root.position.x = at.x;
+      this.root.position.z = at.z;
+      this.root.rotation.y = -heading;
+      this.instance.solver.solve(this.root, 0, pose.mode, pose.lift);
+      this._trail(dt);
+      return;
+    }
+    at = this._pathAt(pose.travel);
     const heading = at.heading + pose.yaw;
     // Strafe is lateral in the humanoid's own frame.
     this.root.position.x = at.x + Math.cos(heading + Math.PI / 2) * pose.strafe;
@@ -132,7 +152,10 @@ export class Humanoid {
     this.root.rotation.y = -heading;
 
     this.instance.solver.solve(this.root, 0, pose.mode, pose.lift);
+    this._trail(dt);
+  }
 
+  _trail(dt) {
     this._trailAcc += dt;
     if (this._trailAcc > 0.06) {
       this._trailAcc = 0;

@@ -3,3 +3,4 @@ dist/
 shots/
 .DS_Store
 __pycache__/
+public/motion/g1/
