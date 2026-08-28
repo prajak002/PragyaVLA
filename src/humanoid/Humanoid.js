@@ -51,6 +51,9 @@ export class Humanoid {
 
     this._precomputePath();
 
+    /** Height of the surface this humanoid stands on — a platform, not the hall floor. */
+    this.groundY = stage.groundY ?? 0;
+
     // Root trajectory, world space, for the path overlay.
     this.trail = [];
     this.trailMax = 260;
@@ -139,7 +142,7 @@ export class Humanoid {
       this.root.position.x = at.x;
       this.root.position.z = at.z;
       this.root.rotation.y = -heading;
-      this.instance.solver.solve(this.root, 0, pose.mode, pose.lift);
+      this.instance.solver.solve(this.root, this.groundY, pose.mode, pose.lift);
       this._trail(dt);
       return;
     }
@@ -151,7 +154,7 @@ export class Humanoid {
     // Scene forward for the robot is +X, so a heading of 0 must face +X.
     this.root.rotation.y = -heading;
 
-    this.instance.solver.solve(this.root, 0, pose.mode, pose.lift);
+    this.instance.solver.solve(this.root, this.groundY, pose.mode, pose.lift);
     this._trail(dt);
   }
 
@@ -168,9 +171,10 @@ export class Humanoid {
    * Temporarily move this humanoid somewhere else — a comparison row on the
    * carpet, say — and remember where it belongs so it can go back.
    */
-  overrideStage(position, heading) {
+  overrideStage(position, heading, groundY = 0) {
     if (!this._homeStage) this._homeStage = this.stage;
-    this.stage = { ...this.stage, position: position.clone(), heading, pathWidth: 0.6, pathLength: 1.4 };
+    this.stage = { ...this.stage, position: position.clone(), heading, groundY, pathWidth: 0.6, pathLength: 1.4 };
+    this.groundY = groundY;
     this._precomputePath();
     this.trail.length = 0;
   }
@@ -178,6 +182,7 @@ export class Humanoid {
   restoreStage() {
     if (!this._homeStage) return;
     this.stage = this._homeStage;
+    this.groundY = this.stage.groundY ?? 0;
     this._homeStage = null;
     this._precomputePath();
     this.trail.length = 0;

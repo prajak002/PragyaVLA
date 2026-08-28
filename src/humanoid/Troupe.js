@@ -32,7 +32,7 @@ export class Troupe {
 
   async build() {
     const capacity = this.layout.total;
-    this.field = new InstancedField(this.model.templateMeshes(), this.model.templateMeshesLod(), capacity);
+    this.field = new InstancedField(this.model.templateMeshes(), capacity);
     this.group.add(this.field.group);
     this.contacts = new ContactShadows(capacity);
     this.group.add(this.contacts.object);
@@ -66,9 +66,21 @@ export class Troupe {
   }
 
   /**
-   * `count` clips captioned in `langId`, spread across motion categories and
-   * never repeating one already handed out. Dealing them in file order would
-   * put forty takes of the same category side by side.
+   * The `count` most active clips captioned in `langId`, spread across motion
+   * categories, never repeating one already handed out.
+   *
+   * Two things are balanced here, and both matter:
+   *
+   *   LIVELINESS — each category's clips are taken best-first by the motion
+   *     score computed at build time (angular excursion, how many joints move,
+   *     pace, root travel). A quarter of this corpus barely moves: calibration
+   *     takes, held poses, near-static conversation clips, some with ZERO
+   *     joints above threshold. Dealing in file order put those on the floor
+   *     alongside kicks and dances, which is why the troupe read as though
+   *     every robot were doing the same thing.
+   *
+   *   VARIETY — the pick still round-robins across categories, so a column is
+   *     not twenty dances just because dances score highest.
    */
   _clipsFor(langId, count) {
     this._used = this._used || new Set();
@@ -78,6 +90,9 @@ export class Troupe {
       if (!byCat.has(c.package)) byCat.set(c.package, []);
       byCat.get(c.package).push(c);
     }
+    // Liveliest first inside every category.
+    for (const list of byCat.values()) list.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+
     const cats = [...byCat.keys()].sort();
     const out = [];
     for (let round = 0; out.length < count && round < 64; round++) {
@@ -108,16 +123,28 @@ export class Troupe {
     return humanoid;
   }
 
-  update(dt) {
+  update(dt, camera = null) {
     for (const h of this.humanoids) h.update(dt);
     // One pass each, after every humanoid's FK is settled for this frame.
-    this.field.update();
+    this.field.update(camera);
     this.contacts.update(this.humanoids);
   }
 
-  /** Lift the selected humanoid out of the troupe with a per-instance tint. */
+  /**
+   * Put the selected humanoid in focus and push every other one back.
+   *
+   * Not a highlight on the subject — a de-emphasis on everything else. The
+   * troupe is dimmed toward the background value so the robot you are reading
+   * separates from ninety-nine others behind it, which is what a shallow depth
+   * of field would do without costing a post-processing pass.
+   */
   setSelected(humanoid) {
     this.field.clearTints();
+    if (humanoid) {
+      for (const h of this.humanoids) {
+        if (h !== humanoid) this.field.setTint(h.fieldIndex, 0x2b323c);
+      }
+    }
     // A gentle lift, not a repaint: the rings, the panel and the overlays
     // already say which robot is selected, and a saturated tint made a
     // white composite shell look like a different machine.
@@ -131,21 +158,6 @@ export class Troupe {
    */
   setShadows(on) {
     for (const s of this.field.allSlots) { s.castShadow = on; s.receiveShadow = on; }
-  }
-
-  /**
-   * Level of detail. The nearest `near` humanoids (and always the selected one)
-   * draw at full resolution; everything else drops to the decimated set, which
-   * is ~19% of the triangles and indistinguishable past about fifteen metres.
-   */
-  updateLod(cameraPos, near = 6, selected = null) {
-    if (!this.field.slotsLo) return;
-    const ranked = this.humanoids
-      .map((h) => ({ h, d: h.root.position.distanceTo(cameraPos) }))
-      .sort((a, b) => a.d - b.d);
-    ranked.forEach(({ h, d }, i) => {
-      this.field.setLevel(h.fieldIndex, h === selected || (i < near && d < 16));
-    });
   }
 
   /** Every language actually being executed right now, with counts. */

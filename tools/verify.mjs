@@ -39,11 +39,11 @@ await page.waitForFunction(() => window.__pragya, null, { timeout: 90000 });
 
   // 2. Clicking a bar button must open its panel.
   await page.evaluate(() => window.__pragya.__ui.closeSheet());
-  await page.click('.bar button[data-key="data"]');
+  await page.click('.bar button[data-key="language"]');
   await page.waitForTimeout(250);
   const sheetAfterClick = await page.evaluate(() => window.__pragya.__ui.sheet);
-  if (sheetAfterClick !== 'data') fail++;
-  console.log(`input  bar click opens its panel: ${sheetAfterClick === 'data' ? 'yes' : `NO (sheet=${sheetAfterClick})`}`);
+  if (sheetAfterClick !== 'language') fail++;
+  console.log(`input  bar click opens its panel: ${sheetAfterClick === 'language' ? 'yes' : `NO (sheet=${sheetAfterClick})`}`);
 
   // 3. Tab / Shift-Tab must step the panels.
   await page.keyboard.press('Tab');
@@ -52,7 +52,7 @@ await page.waitForFunction(() => window.__pragya, null, { timeout: 90000 });
   await page.keyboard.press('Shift+Tab');
   await page.waitForTimeout(180);
   const afterShiftTab = await page.evaluate(() => window.__pragya.__ui.sheet);
-  const tabOk = afterTab !== 'data' && afterShiftTab === 'data';
+  const tabOk = afterTab !== 'language' && afterShiftTab === 'language';
   if (!tabOk) fail++;
   console.log(`input  Tab steps panels: ${tabOk ? 'yes' : `NO (${sheetAfterClick} -> ${afterTab} -> ${afterShiftTab})`}`);
 
@@ -155,7 +155,13 @@ console.log(`language chips: ${langs.chips}, instruction renders: ${JSON.stringi
     await page.waitForTimeout(3200);
     a.push({ label, ...(await page.evaluate(() => window.__pragya.annotations.stats)) });
   };
-  await page.evaluate(() => { const x = window.__pragya; x.select(null); x.setActiveZone(null); });
+  // Put the camera back where the facility set is actually visible; probing
+  // from a close-up measures a framing in which none of it projects.
+  await page.evaluate(() => {
+    const x = window.__pragya;
+    x.select(null); x.setActiveZone(null);
+    x.director.flyToPreset('GLOBAL_OVERVIEW', { duration: 0.01 });
+  });
   await probe('facility');
   await page.evaluate(() => window.__pragya.focusZone(window.__pragya.layout.columns[2]));
   await probe('bay');
@@ -180,7 +186,7 @@ console.log(`language chips: ${langs.chips}, instruction renders: ${JSON.stringi
 }
 
 // Exercise every sheet and every control path.
-for (const s of ['language','inspect','compare','data']) {
+for (const s of ['language','inspect','compare']) {
   await page.evaluate((n) => { window.__pragya.select(window.__pragya.troupe.humanoids[4]); window.__pragya.__ui.openSheet(n); }, s);
   await page.waitForTimeout(320);
 }

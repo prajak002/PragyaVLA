@@ -13,28 +13,36 @@
  * are copied into one InstancedMesh per link. Nothing about the kinematics
  * changes; only how the triangles reach the GPU.
  *
- * The cost is per-robot frustum culling, which instancing gives up. That trade
- * is strongly positive here: the robots are small, numerous, and usually all
- * on screen at once in exactly the shot that was slowest.
+ * Instancing normally gives up per-robot frustum culling, because the whole
+ * field is one object. That is given back here explicitly: each member is
+ * tested against the camera frustum as a bounding sphere, and only the visible
+ * ones are packed into the instance buffer. It changes no geometry — an
+ * off-screen robot simply is not submitted — which matters now that every robot
+ * draws the full 160k-triangle mesh at every distance.
  *
- * TWO LEVELS, PACKED. Distant robots draw from a decimated mesh set. Hiding an
- * instance by scaling it to zero is NOT enough — a degenerate triangle still
- * runs the vertex shader, so both levels were being processed for every robot
- * and the LOD made things worse, not better. Instead each level's instances are
- * packed into a contiguous prefix of its buffer every frame and `count` is set
- * to that prefix, so the GPU never sees the instances that are not drawn.
+ * ONE MESH, EVERY DISTANCE. There was a two-level LOD here that swapped robots
+ * beyond 16 m onto a decimated copy. It has been removed, for two reasons:
+ *
+ *   1. It was visibly wrong. The decimated set was produced by running
+ *      SimplifyModifier over STL, which is triangle soup with no shared
+ *      vertices; the weld-then-collapse pass tore thin features apart, and
+ *      distant robots rendered as black shards instead of silhouettes.
+ *   2. It bought nothing. Halving the triangle budget moved the frame rate by
+ *      one frame per second — this scene is CPU-bound on forward kinematics,
+ *      not on geometry. There was no bottleneck to relieve.
+ *
+ * Every robot now draws the manufacturer's mesh at every distance.
  */
-import { Color, InstancedMesh, Matrix4, Object3D } from 'three';
+import { Color, Frustum, InstancedMesh, Matrix4, Object3D, Sphere, Vector3 } from 'three';
 
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 
 export class InstancedField {
   /**
-   * @param {Mesh[]} template   full-resolution meshes of the prepared robot
-   * @param {Mesh[]} templateLo the same links, decimated (may be null)
-   * @param {number} capacity   how many humanoids this field can hold
+   * @param {Mesh[]} template the prepared robot's meshes, in traversal order
+   * @param {number} capacity how many humanoids this field can hold
    */
-  constructor(template, templateLo, capacity) {
+  constructor(template, capacity) {
     this.capacity = capacity;
     this.count = 0;
     this.members = [];
@@ -53,33 +61,27 @@ export class InstancedField {
       return im;
     });
 
-    this.slots = build(template, 'hi');
-    this.slotsLo = templateLo ? build(templateLo, 'lo') : null;
-    // Which level each instance is currently drawn at. Both sets share the
-    // same transforms, so switching is a matrix write, not a rebuild.
-    this.level = new Uint8Array(capacity);
+    this.slots = build(template, 'g1');
     this.group = new Object3D();
     this.group.name = 'g1-field';
     this.group.add(...this.slots);
-    if (this.slotsLo) this.group.add(...this.slotsLo);
     this._tint = new Color();
     this._white = new Color(1, 1, 1);
     // Per-robot tint, applied at the packed slot each frame. Allocated up front
     // so the instancing-colour shader variant never changes mid-session.
     this.tints = new Array(capacity).fill(null);
+    // Per-member world position + radius, for the frustum test.
+    this.centres = Array.from({ length: capacity }, () => new Vector3());
+    this._frustum = new Frustum();
+    this._m = new Matrix4();
+    this._sphere = new Sphere(new Vector3(), 1.35);   // a G1 plus its stride
     for (const s of this.allSlots) {
       for (let i = 0; i < capacity; i++) s.setColorAt(i, this._white);
       s.instanceColor.needsUpdate = true;
     }
   }
 
-  /** @param {number} index @param {boolean} hi draw at full resolution */
-  setLevel(index, hi) {
-    if (!this.slotsLo) return;
-    this.level[index] = hi ? 0 : 1;
-  }
-
-  get allSlots() { return this.slotsLo ? [...this.slots, ...this.slotsLo] : this.slots; }
+  get allSlots() { return this.slots; }
 
   /**
    * @param {Mesh[]} meshes the same ordered meshes, on one clone
@@ -99,38 +101,43 @@ export class InstancedField {
 
   /**
    * Copy this frame's forward kinematics into the instance buffers, packing
-   * each level into a contiguous prefix and setting its draw count to match.
+   * only the robots the camera can actually see into a contiguous prefix.
+   *
+   * @param {PerspectiveCamera} [camera] omit to submit everything
    */
-  update() {
-    const lo = this.slotsLo;
+  update(camera) {
     const nLinks = this.slots.length;
-    let hiN = 0, loN = 0;
+    const total = this.members.length;
+    let frustum = null;
+    if (camera) {
+      camera.updateMatrixWorld();
+      this._m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum = this._frustum.setFromProjectionMatrix(this._m);
+    }
 
-    for (let i = 0; i < this.members.length; i++) {
+    let n = 0;
+    for (let i = 0; i < total; i++) {
+      if (frustum) {
+        // The pelvis mesh is index 0 in traversal order; its world translation
+        // is a good enough centre for a 1.35 m sphere around the machine.
+        this._sphere.center.setFromMatrixPosition(this.members[i][0].matrixWorld);
+        if (!frustum.intersectsSphere(this._sphere)) continue;
+      }
       const meshes = this.members[i];
-      const useHi = !lo || this.level[i] === 0;
-      const dst = useHi ? this.slots : lo;
-      const at = useHi ? hiN++ : loN++;
       const tint = this.tints[i] || this._white;
       for (let k = 0; k < nLinks; k++) {
-        dst[k].setMatrixAt(at, meshes[k].matrixWorld);
-        dst[k].setColorAt(at, tint);
+        this.slots[k].setMatrixAt(n, meshes[k].matrixWorld);
+        this.slots[k].setColorAt(n, tint);
       }
+      n++;
     }
 
     for (const s of this.slots) {
-      s.count = hiN;
+      s.count = n;
       s.instanceMatrix.needsUpdate = true;
       s.instanceColor.needsUpdate = true;
     }
-    if (lo) {
-      for (const s of lo) {
-        s.count = loN;
-        s.instanceMatrix.needsUpdate = true;
-        s.instanceColor.needsUpdate = true;
-      }
-    }
-    this.drawn = { hi: hiN, lo: loN };
+    this.drawn = { visible: n, total };
   }
 
   /**

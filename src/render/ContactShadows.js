@@ -69,16 +69,17 @@ export class ContactShadows {
       const contacts = h.instance.solver.contacts();
       if (!contacts.length) continue;
       // Midpoint of the two soles, and the lower one's height above the floor.
+      const base = h.groundY || 0;
       let cx = 0, cz = 0, lift = Infinity;
       for (const c of contacts) {
         cx += c.point.x; cz += c.point.z;
-        lift = Math.min(lift, Math.max(0, c.point.y));
+        lift = Math.min(lift, Math.max(0, c.point.y - base));
       }
       cx /= contacts.length; cz /= contacts.length;
 
       const spread = 1.15 + lift * 2.2;          // airborne: wider and fainter
       const fade = Math.max(0.06, 1 - lift * 1.9);
-      this._p.set(cx, 0.016, cz);
+      this._p.set(cx, (h.groundY || 0) + 0.016, cz);
       this._s.set(spread, spread * fade, spread);   // scale.y is unused on a flat quad
       this._m.compose(this._p, FLAT, this._s.set(spread, spread, 1));
       this.mesh.setMatrixAt(n, this._m);

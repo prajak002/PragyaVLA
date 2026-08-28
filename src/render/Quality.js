@@ -11,18 +11,22 @@
  * image never oscillates while the camera is moving.
  */
 const TIERS = [
-  { name: 'high', scale: 1.00, bloom: false, ao: true, shadow: 'high', troupeShadows: true },
-  { name: 'medium', scale: 0.88, bloom: false, ao: false, shadow: 'med', troupeShadows: true },
-  { name: 'low', scale: 0.74, bloom: false, ao: false, shadow: 'med', troupeShadows: false },
-  { name: 'minimum', scale: 0.62, bloom: false, ao: false, shadow: 'off', troupeShadows: false },
+  // `scale` never drops below 0.8: render scale is the one setting that
+  // directly destroys distant silhouettes, which is the artefact this whole
+  // pass exists to remove. Give up SMAA and shadows first.
+  { name: 'high', scale: 1.00, bloom: false, ao: true, smaa: true, shadow: 'high', troupeShadows: true },
+  { name: 'medium', scale: 0.94, bloom: false, ao: false, smaa: true, shadow: 'med', troupeShadows: true },
+  { name: 'low', scale: 0.86, bloom: false, ao: false, smaa: false, shadow: 'med', troupeShadows: false },
+  { name: 'minimum', scale: 0.80, bloom: false, ao: false, smaa: false, shadow: 'off', troupeShadows: false },
 ];
 
 export class Quality {
-  constructor({ renderer, composer, bloom, gtao, facility, app, target = 58, floor = 46 }) {
+  constructor({ renderer, composer, bloom, gtao, smaa, facility, app, target = 58, floor = 46 }) {
     this.renderer = renderer;
     this.composer = composer;
     this.bloom = bloom;
     this.gtao = gtao;
+    this.smaa = smaa;
     this.facility = facility;
     this.app = app;
     this.target = target;
@@ -47,6 +51,7 @@ export class Quality {
     // AO is user-controlled, not tier-controlled — but a low tier turns it off
     // regardless, because a machine that cannot hold 46 fps cannot afford it.
     if (this.gtao && !t.ao) this.gtao.enabled = false;
+    if (this.smaa) this.smaa.enabled = t.smaa !== false;
     this.facility.setShadowQuality(t.shadow);
     this.renderer.shadowMap.enabled = t.shadow !== 'off';
     this.app.troupe?.setShadows(t.troupeShadows);

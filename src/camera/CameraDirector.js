@@ -76,22 +76,28 @@ export class CameraDirector {
     const put = (key, pos, tgt, fov = 42, label = key) => {
       p[key] = { key, label, position: new Vector3(...pos), target: new Vector3(...tgt), fov };
     };
-    const midZ = layout.columns[0].slots[0].z + layout.columns[0].depth / 2;
-    const backZ = layout.spanZ;
+    const R = layout.ringRadius;
 
-    // Straight down the columns, carpet in the foreground — the hero framing.
-    put('GLOBAL_OVERVIEW', [0, 5.6, -20.0], [0, 1.2, midZ - 1], 48, 'Overview');
-    put('WIDE', [0, 9.0, -28.0], [0, 1.1, midZ + 1], 46, 'Wide');
-    put('CARPET', [0, 3.4, -12.0], [0, 0.55, 2.5], 48, 'PRAGYA carpet');
-    put('ACROSS', [layout.spanX * 0.52, 2.6, midZ], [0, 1.1, midZ], 38, 'Across the floor');
-    put('BEHIND', [0, 3.6, backZ + 9], [0, 1.1, midZ], 42, 'From behind');
-    put('LOW', [0, 1.25, -6.5], [0, 1.15, midZ - 3], 52, 'Floor level');
+    // The opening frame is from above and behind: high enough to read the ring
+    // of five platforms and the strand at once, angled enough to still be a
+    // view into a room rather than a plan.
+    put('GLOBAL_OVERVIEW', [0, 22, 55], [0, 2.6, 0], 46, 'Overview');
+    put('TOP', [0, 25, 20], [0, 2.0, 0], 54, 'From above');
+    put('ARENA', [0, 9.5, 30], [0, 2.8, 0], 46, 'Arena');
+    put('STRAND', [8.0, 7.2, 15.0], [0, 5.0, 0], 42, 'VLA strand');
+    put('CARPET', [0, 24, 0.01], [0, 0.2, 0], 52, 'PRAGYA carpet');
+    put('LOW', [0, 1.7, 38], [0, 1.3, 10], 50, 'Floor level');
 
-    // One per language column, looking along its lane.
+    // One per language platform, standing off it on the arena side.
     for (const c of layout.columns) {
+      const near = c.center.clone().multiplyScalar(0.52);
       put(`LANG_${c.id.toUpperCase()}`,
-        [c.centerX, 2.15, c.slots[0].z - 6.2],
-        [c.centerX, 1.1, c.slots[0].z + c.depth * 0.6], 40, c.name);
+        [near.x, 6.2, near.z],
+        [c.center.x, 1.4, c.center.z], 42, c.name);
+      const low = c.center.clone().multiplyScalar(0.72);
+      put(`LANG_${c.id.toUpperCase()}_LOW`,
+        [low.x, 1.9, low.z],
+        [c.center.x, 1.15, c.center.z], 50, `${c.name} · floor`);
     }
     return p;
   }
@@ -106,15 +112,22 @@ export class CameraDirector {
    *   default now, and the offset left the subject jammed against the open
    *   sheet with nowhere for its callouts to go.
    */
-  humanoidFraming(h, { distance = 4.05, height = 1.28, azimuth = 0.95, panelSide = false } = {}) {
+  humanoidFraming(h, { distance = 3.6, height = 1.28, azimuth = 0.95, bias = 0.0 } = {}) {
     const pos = h.root.position;
     const a = -h.root.rotation.y + azimuth;
-    const reach = panelSide ? 0.62 : 0;
-    const px = -Math.sin(a) * reach, pz = Math.cos(a) * reach;
+    // The subject is pushed to the RIGHT of frame, which leaves the left third
+    // clear for its callouts. Centring it meant the cards had nowhere to sit
+    // except on top of the machine, or exiled to a gutter with no visible
+    // connection to it.
+    const px = -Math.sin(a) * bias, pz = Math.cos(a) * bias;
+    const base = h.groundY || 0;
+    // Aimed high enough that the selection pin and the top callout stay in
+    // frame: aiming at mid-torso pushed both off the top edge.
+    const eye = new Vector3(pos.x + Math.cos(a) * distance, base + h.instance.height * 0.95,
+      pos.z + Math.sin(a) * distance);
     return {
-      position: new Vector3(pos.x + Math.cos(a) * distance + px, height + 0.52,
-        pos.z + Math.sin(a) * distance + pz),
-      target: new Vector3(pos.x + px, height * 0.76, pos.z + pz),
+      position: eye,
+      target: new Vector3(pos.x + px, base + h.instance.height * 0.82, pos.z + pz),
       fov: 40,
     };
   }
@@ -238,11 +251,19 @@ export class CameraDirector {
       f.vel.lerp(v, 0.18);
       const ahead = this._v.copy(f.vel).multiplyScalar(f.lead);
       const a = -f.h.root.rotation.y + f.azimuth;
+      const base = f.h.groundY || 0;
+      // Same off-centre bias as the static framing, so the callouts keep the
+      // left third of frame to themselves while the camera tracks.
+      const bias = 0.0;
+      const bx = -Math.sin(a) * bias, bz = Math.cos(a) * bias;
       const want = new Vector3(
         p.x + ahead.x + Math.cos(a) * f.distance,
-        f.height + 1.0,
+        base + f.height,
         p.z + ahead.z + Math.sin(a) * f.distance);
-      const look = new Vector3(p.x + ahead.x * 0.5, f.height * 0.72, p.z + ahead.z * 0.5);
+      const look = new Vector3(
+        p.x + ahead.x * 0.5 + bx,
+        base + f.h.instance.height * 0.82,
+        p.z + ahead.z * 0.5 + bz);
 
       for (const axis of ['x', 'y', 'z']) {
         const [np, nv] = springStep(this.camera.position[axis], want[axis], this._posVel[axis], dt, 0.42);

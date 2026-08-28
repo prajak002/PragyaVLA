@@ -46,12 +46,12 @@ await p.goto(`http://localhost:${PORT}/`,{waitUntil:'load'});
     a.renderer.render(a.scene, a.camera);
     return { fps: a.fps, calls: a.renderer.info.render.calls,
              tris: a.renderer.info.render.triangles, tier: a.quality.tier.name,
-             hi: a.troupe.field.drawn?.hi ?? 0, lo: a.troupe.field.drawn?.lo ?? 0,
+             vis: a.troupe.field.drawn?.visible ?? 0, tot: a.troupe.field.drawn?.total ?? 0,
              camY: +a.camera.position.y.toFixed(1) };
   });
   console.log(`${name.padEnd(8)} fps=${String(r.fps).padStart(2)}  tier=${r.tier}  `
     + `calls=${String(r.calls).padStart(4)}  tris=${(r.tris/1e6).toFixed(2)}M  `
-    + `lod hi/lo=${r.hi}/${r.lo}  camY=${r.camY}`);
+    + `visible=${r.vis}/${r.tot}  camY=${r.camY}`);
   await b.close();
 }
 server.kill();

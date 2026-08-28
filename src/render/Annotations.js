@@ -59,8 +59,7 @@ export class Annotations {
     this.items = [];
     this.slots = [];
     this.enabled = true;
-    // OFF by default. The floor argues for itself; callouts are opt-in (N).
-    this.density = 'off';               // 'off' | 'key' | 'all'
+    this.density = 'key';               // 'off' | 'key' | 'all'
     /** World-space regions the cards must not cover — see _layout(). */
     this.keepClear = [];
     this._v = new Vector3();
@@ -161,11 +160,11 @@ export class Annotations {
     const ns = 'http://www.w3.org/2000/svg';
     const line = document.createElementNS(ns, 'polyline');
     line.setAttribute('fill', 'none');
-    line.setAttribute('stroke-width', '1.4');
+    line.setAttribute('stroke-width', '1.8');
     const dot = document.createElementNS(ns, 'circle');
-    dot.setAttribute('r', '3.2');
+    dot.setAttribute('r', '4.2');
     dot.setAttribute('fill', 'none');
-    dot.setAttribute('stroke-width', '1.6');
+    dot.setAttribute('stroke-width', '2.2');
     this.svg.append(line, dot);
 
     return { el, kindEl, titleEl, valueEl, noteEl, line, dot, box: null };
@@ -412,60 +411,15 @@ export class Annotations {
     // How many cards cannot sit near their own anchor?
     const crowded = placed.filter((P) => overlaps(P)).length;
 
-    if (crowded >= 3) {
-      // GUTTER MODE. When the subject fills the middle and the panels take the
-      // rest, scattering the survivors produces a starburst of crossing
-      // leaders. Instead every card goes to one column, ORDERED BY ANCHOR
-      // HEIGHT — which is what makes the leaders run roughly parallel and never
-      // cross each other, the way an exploded technical drawing is laid out.
-      const leftFree = Math.min(...blockers.map((b) => b.x), W) - MARGIN;
-      const rightFree = W - Math.max(...blockers.map((b) => b.x + b.w), 0) - MARGIN;
-      const cardW = Math.max(...placed.map((P) => P.w));
-      // Favour the side away from the subject, but only if it can hold a card.
-      const anchorMid = placed.reduce((a, P) => a + P.sx, 0) / Math.max(1, placed.length);
-      let side = anchorMid > W / 2 ? 'left' : 'right';
-      if (side === 'left' && leftFree < cardW + MARGIN) side = 'right';
-      if (side === 'right' && rightFree < cardW + MARGIN) side = 'left';
-
-      const colX = side === 'left' ? MARGIN : W - cardW - MARGIN;
-
-      // The tallest run of the column that no chrome reaches into. Stacking
-      // blind and nudging afterwards drove the last cards into the plan view.
-      const spans = blockers
-        .filter((b) => b.x < colX + cardW && b.x + b.w > colX)
-        .map((b) => [b.y, b.y + b.h])
-        .sort((a, b) => a[0] - b[0]);
-      let bands = [[MARGIN, H - MARGIN]];
-      for (const [y0, y1] of spans) {
-        const next = [];
-        for (const [a0, a1] of bands) {
-          if (y1 <= a0 || y0 >= a1) { next.push([a0, a1]); continue; }
-          if (y0 > a0) next.push([a0, y0 - CARD_GAP]);
-          if (y1 < a1) next.push([y1 + CARD_GAP, a1]);
-        }
-        bands = next.filter(([a0, a1]) => a1 - a0 > 40);
-      }
-      const band = bands.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0] || [MARGIN, H - MARGIN];
-      const room = band[1] - band[0];
-
-      // Choose WHAT to keep by importance, then order what survives by anchor
-      // height. Doing it the other way round — sorting by screen position and
-      // dropping the tail — threw away high-priority callouts purely because
-      // their anchor happened to sit low in frame.
-      let used = -CARD_GAP;
-      const kept = [];
-      for (const P of placed) {           // already ranked by score
-        if (used + P.h + CARD_GAP > room) { this.stats.overflow++; this._hide(P.slot); P.dropped = true; continue; }
-        used += P.h + CARD_GAP;
-        kept.push(P);
-      }
-      kept.sort((a, b) => a.sy - b.sy);
-      let y = band[0] + Math.max(0, (room - used) / 2);
-      for (const P of kept) {
-        P.x = colX + (side === 'left' ? 0 : cardW - P.w);
-        P.y = y;
-        y += P.h + CARD_GAP;
-      }
+    // With a humanoid selected, go to the ordered column immediately rather
+    // than waiting for three collisions: near a subject that fills the frame,
+    // "sit alongside" always means "sit on top of".
+    // Back to preferring LOCAL placement. Going to a column the moment a
+    // single card collided detached every callout from its subject; with the
+    // camera now framing the robot off-centre there is room beside it, and a
+    // short visible leader is worth far more than a tidy column.
+    if (crowded >= 4) {
+      this._gutter(placed, blockers, W, H, evade, overlaps);
       this.stats.mode = 'gutter';
     } else {
       const settled = [];
@@ -503,13 +457,65 @@ export class Annotations {
       // A leader that crosses the frame should not compete with one that spans
       // ten pixels: opacity falls off with length.
       const run = Math.hypot(edgeX - P.sx, edgeY - P.sy);
-      const lead = Math.max(0.16, 0.72 - run / 1500);
+      const lead = Math.max(0.42, 0.95 - run / 2200);
       slot.line.setAttribute('opacity', (lead * alpha).toFixed(3));
       slot.dot.setAttribute('cx', P.sx);
       slot.dot.setAttribute('cy', P.sy);
       slot.dot.setAttribute('opacity', 0.95 * alpha);
       this.stats.drawn++;
     }
+  }
+
+  /**
+   * Park every card in one ordered column, sorted by anchor height so the
+   * leaders run parallel and never cross, fitted to the tallest chrome-free
+   * band in whichever gutter has room.
+   */
+  _gutter(placed, blockers, W, H, evade, overlaps) {
+    const MARGIN_ = 12;
+    const leftFree = Math.min(...blockers.map((b) => b.x), W) - MARGIN_;
+    const rightFree = W - Math.max(...blockers.map((b) => b.x + b.w), 0) - MARGIN_;
+    const cardW = Math.max(...placed.map((P) => P.w));
+    // With a robot selected the left column is the execution panel's, so the
+    // callouts take the right. Otherwise pick whichever side the anchors lean
+    // away from.
+    const anchorMid = placed.reduce((a, P) => a + P.sx, 0) / Math.max(1, placed.length);
+    let side = this.app.selected ? 'right' : (anchorMid > W / 2 ? 'left' : 'right');
+    if (side === 'left' && leftFree < cardW + MARGIN_) side = 'right';
+    if (side === 'right' && rightFree < cardW + MARGIN_) side = 'left';
+    const colX = side === 'left' ? MARGIN_ : W - cardW - MARGIN_;
+
+    const spans = blockers
+      .filter((b) => b.x < colX + cardW && b.x + b.w > colX)
+      .map((b) => [b.y, b.y + b.h]).sort((a, b) => a[0] - b[0]);
+    let bands = [[MARGIN_, H - MARGIN_]];
+    for (const [y0, y1] of spans) {
+      const next = [];
+      for (const [a0, a1] of bands) {
+        if (y1 <= a0 || y0 >= a1) { next.push([a0, a1]); continue; }
+        if (y0 > a0) next.push([a0, y0 - 8]);
+        if (y1 < a1) next.push([y1 + 8, a1]);
+      }
+      bands = next.filter(([a0, a1]) => a1 - a0 > 40);
+    }
+    const band = bands.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0] || [MARGIN_, H - MARGIN_];
+    const room = band[1] - band[0];
+
+    let used = -8;
+    const kept = [];
+    for (const P of placed) {
+      if (used + P.h + 8 > room) { this.stats.overflow++; this._hide(P.slot); P.dropped = true; continue; }
+      used += P.h + 8;
+      kept.push(P);
+    }
+    kept.sort((a, b) => a.sy - b.sy);
+    let y = band[0] + Math.max(0, (room - used) / 2);
+    for (const P of kept) {
+      P.x = colX + (side === 'left' ? 0 : cardW - P.w);
+      P.y = y;
+      y += P.h + 8;
+    }
+    for (const P of kept) if (overlaps && overlaps(P)) evade(P);
   }
 
   _hide(slot) {

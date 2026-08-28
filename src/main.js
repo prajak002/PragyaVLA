@@ -7,11 +7,10 @@ import { UI } from './ui/UI.js';
 
 const boot = document.getElementById('boot');
 const bar = boot.querySelector('.boot-bar i');
-const status = boot.querySelector('.boot-status');
 
-function progress(v, text) {
+/** The opening screen carries the wordmark and a progress rule. Nothing else. */
+function progress(v) {
   bar.style.width = `${Math.round(v * 100)}%`;
-  if (text) status.textContent = text;
 }
 
 function fatal(err) {

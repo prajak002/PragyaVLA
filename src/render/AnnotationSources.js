@@ -10,19 +10,27 @@
  */
 import { Vector3 } from 'three';
 import { PROVENANCE } from '../motion/MotionLibrary.js';
+import { NATURAL_LIMITS } from '../motion/Pose.js';
 
 const at = (x, y, z) => new Vector3(x, y, z);
 
-/** The five columns, named where they stand. */
+/** The five platforms, named where they stand. */
 export function floorAnnotations(app) {
-  return app.layout.columns.map((c) => ({
+  const out = app.layout.columns.map((c) => ({
     id: `col-${c.id}`, kind: 'language', priority: 5, accent: c.accent,
     tag: c.nativeName,
-    anchor: at(c.centerX, 2.0, c.slots[0].z - 1.0),
+    anchor: at(c.center.x, 2.4, c.center.z),
     title: c.name,
     value: `${c.count} motions`,
     note: c.isSource ? 'source language of the corpus' : 'instructions recorded in this language',
   }));
+  out.push({
+    id: 'strand', kind: 'data', priority: 7,
+    anchor: at(0, 6.0, 0), title: 'VLA strand',
+    value: '6 stages',
+    note: 'language → vision → grounding → action → motion → embodiment',
+  });
+  return out;
 }
 
 /** One column in detail. */
@@ -33,12 +41,41 @@ export function zoneAnnotations(app, column) {
   return [{
     id: `col-${column.id}`, kind: 'language', priority: 9, accent: column.accent,
     tag: column.nativeName,
-    anchor: at(column.centerX, 2.2, column.slots[0].z - 1.0),
+    anchor: at(column.center.x, 2.6, column.center.z),
     title: column.name,
     value: `${clips.length} distinct motions`,
     note: [...cats.entries()].sort((a, b) => b[1] - a[1])
       .slice(0, 5).map(([k, v]) => `${k} ${v}`).join(' · '),
   }];
+}
+
+const DEG = 180 / Math.PI;
+
+/**
+ * Live joint angles for the limbs that carry a motion, in degrees, each shown
+ * against the envelope it is working inside.
+ *
+ * Read from the LIVE rig — `joints[name].angle` after `setJointValue` — not
+ * from the pose that was requested, so what is printed is what the robot is
+ * actually holding, limits and filtering included.
+ */
+function jointReadout(h, names, title, linkForAnchor, priority, dense = false) {
+  return {
+    id: `j-${title.toLowerCase().replace(/\s+/g, '-')}`,
+    kind: 'robot', priority, dense, tag: 'JOINT ANGLES',
+    anchor: () => h.linkPosition(linkForAnchor) || h.root.position,
+    title,
+    value: names.map((n) => {
+      const j = h.instance.joints[n];
+      return `${(((j?.angle) || 0) * DEG).toFixed(0)}°`;
+    }).join('  '),
+    note: names.map((n) => {
+      const lim = NATURAL_LIMITS[n];
+      const a = (h.instance.joints[n]?.angle || 0);
+      const near = lim && (a < lim[0] + 0.12 || a > lim[1] - 0.12);
+      return `${n.replace(/_joint$/, '').replace(/_/g, ' ')}${near ? ' ·at limit' : ''}`;
+    }).join(' · '),
+  };
 }
 
 /** The selected machine: what it was told, and what it is doing about it. */
@@ -70,11 +107,20 @@ export function humanoidAnnotations(app, h) {
       value: `${h.instance.model.spec.dof} DoF`,
     },
     {
-      id: 'h-contact', kind: 'motion', priority: 4, dense: true, tag: 'CONTACT',
+      id: 'h-contact', kind: 'motion', priority: 5, tag: 'CONTACT',
       anchor: () => h.contacts()[0]?.point || h.root.position,
       title: 'Ground contact',
       note: 'Root height solved from FK, not authored',
     },
+    jointReadout(h, ['left_hip_pitch_joint', 'left_knee_joint', 'left_ankle_pitch_joint'],
+      'Left leg', 'left_knee_link', 7),
+    jointReadout(h, ['right_hip_pitch_joint', 'right_knee_joint', 'right_ankle_pitch_joint'],
+      'Right leg', 'right_knee_link', 6, true),
+    jointReadout(h, ['left_shoulder_pitch_joint', 'left_shoulder_roll_joint', 'left_elbow_joint'],
+      'Left arm', 'left_elbow_link', 7),
+    jointReadout(h, ['right_shoulder_pitch_joint', 'right_shoulder_roll_joint', 'right_elbow_joint'],
+      'Right arm', 'right_elbow_link', 6, true),
+    jointReadout(h, ['waist_yaw_joint'], 'Waist', 'waist_yaw_link', 5, true),
   ];
 }
 

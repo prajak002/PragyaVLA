@@ -1,5 +1,5 @@
 /**
- * AutoTour — a scripted ~90-second read of the facility.
+ * AutoTour — a brisk scripted read of the facility.
  *
  * The shot list is built from the corpus at run time, not typed out: the zone
  * shots are whichever packages exist, largest first. Every caption states
@@ -40,13 +40,13 @@ export class AutoTour {
       sub: 'no two robots in this column are doing the same thing',
       enter() {
         app.setActiveZone(c);
-        app.director.flyToPreset(`LANG_${c.id.toUpperCase()}`, { duration: 2.8 });
+        app.director.flyToPreset(`LANG_${c.id.toUpperCase()}`, { duration: 1.54 });
       },
     });
 
     this.shots = [
       {
-        duration: 7,
+        duration: 4,
         shot: 'PRAGYA VLA',
         line: `${app.troupe.humanoids.length} Unitree G1 humanoids. ${d.languages.length} languages.`,
         sub: `${fmt(d.meta.rows)} recorded motions · ${app.troupe.humanoids.length} of them running at once`,
@@ -56,43 +56,43 @@ export class AutoTour {
         },
       },
       {
-        duration: 8,
+        duration: 4,
         shot: 'THE FLOOR',
         line: 'One column per language. Each robot carries a different instruction.',
         sub: cols.map((c) => `${c.nativeName} ${c.name}`).join('  ·  '),
-        enter() { app.director.flyToPreset('WIDE', { duration: 5.0 }); },
+        enter() { app.director.flyToPreset('WIDE', { duration: 2.75 }); },
       },
-      ...cols.map((c) => columnShot(c, 6)),
+      ...cols.map((c) => columnShot(c, 3)),
       {
-        duration: 8,
+        duration: 4,
         shot: 'ONE INSTRUCTION',
         line: 'Every motion here was produced from a sentence.',
         sub: 'recorded G1 joint streams, played as retargeted',
         enter() {
           const h = app.troupe.humanoids[Math.floor(app.troupe.humanoids.length * 0.3)];
           app.select(h);
-          app.director.flyTo(app.director.humanoidFraming(h, { distance: 3.4 }), { duration: 2.6 });
+          app.director.flyTo(app.director.humanoidFraming(h, { distance: 3.4 }), { duration: 1.43 });
         },
       },
       {
-        duration: 9,
+        duration: 5,
         shot: 'FIVE LANGUAGES',
         line: 'The same kind of action, told five different ways.',
         sub: 'one take per language — this corpus captions each clip exactly once',
         async enter() {
           app.select(null);
           await app.compare.languagesBest(null);
-          app.director.flyTo(app.compare.framing(), { duration: 2.8 });
+          app.director.flyTo(app.compare.framing(), { duration: 1.54 });
         },
       },
       {
-        duration: 8,
+        duration: 4,
         shot: 'PRAGYA VLA',
         line: 'PRAGYA VLA — MULTILINGUAL MOTION INTELLIGENCE',
         sub: `${fmt(d.meta.rows)} motions · ${d.languages.length} languages · Unitree G1`,
         enter() {
           app.compare.end(); app.select(null); app.setActiveZone(null);
-          app.director.flyToPreset('WIDE', { duration: 4.4 });
+          app.director.flyToPreset('WIDE', { duration: 2.42 });
         },
       },
     ];

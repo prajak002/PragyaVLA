@@ -40,10 +40,10 @@ canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
    after load. Release the pointer the moment the fade starts, not when it ends. */
 #boot.done { opacity: 0; visibility: hidden; pointer-events: none; }
 .boot-inner { text-align: center; width: min(520px, 84vw); }
-.boot-mark { font-size: 42px; font-weight: 700; letter-spacing: 0.22em; }
+.boot-mark { font-size: 54px; font-weight: 700; letter-spacing: 0.26em; }
 .boot-mark span { color: var(--accent); margin-left: 0.24em; }
 .boot-sub { font-family: var(--mono); font-size: 11px; letter-spacing: 0.42em; color: var(--dim); margin-top: 10px; }
-.boot-bar { margin: 30px 0 14px; height: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.boot-bar { margin: 34px auto 0; width: 180px; height: 1px; background: rgba(255,255,255,0.10); overflow: hidden; }
 .boot-bar i { display: block; height: 100%; width: 6%; background: var(--accent); transition: width 0.45s ease; }
 .boot-status { font-family: var(--mono); font-size: 11px; letter-spacing: 0.22em; color: var(--dim); text-transform: uppercase; }
 .boot-note { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--dimmer); margin-top: 22px; }
@@ -208,7 +208,7 @@ body.cinematic .bar:hover { opacity: 1; }
 
 /* ============================================================ navigation */
 .map {
-  position: fixed; left: 26px; bottom: 84px; width: 188px;
+  position: fixed; left: 26px; bottom: 84px; width: 168px;
   background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(16px);
   padding: 6px 6px 4px; transition: opacity 0.3s, transform 0.3s;
 }
@@ -333,16 +333,23 @@ body.cinematic .map, body.cinematic .hint, body.cinematic .story { opacity: 0; p
            "Devanagari Sangam MN", system-ui, sans-serif;
 }
 
+/* Docked to the LEFT, not across the bottom.
+   As a 720 px band at bottom-centre this panel sat exactly where the camera
+   frames the selected robot, and covered it — which is the one thing the
+   layout must never do. Left column: what the robot was told. Right gutter:
+   its joint angles. The middle belongs to the machine. */
 .exec {
-  position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
-  width: min(720px, calc(100vw - 300px));
-  background: rgba(8, 13, 18, 0.90); border: 1px solid var(--line);
-  border-top: 2px solid var(--accent);
-  backdrop-filter: blur(20px); padding: 13px 18px 14px; z-index: 7;
+  position: fixed; left: 26px; top: 96px; width: 372px;
+  max-height: calc(100vh - 260px); overflow: auto; overscroll-behavior: contain;
+  background: rgba(8, 13, 18, 0.92); border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+  backdrop-filter: blur(20px); padding: 14px 18px 15px; z-index: 7;
 }
+.exec::-webkit-scrollbar { width: 5px; }
+.exec::-webkit-scrollbar-thumb { background: rgba(120,160,180,0.24); }
 .exec[hidden] { display: none; }
 
-.exec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.exec-head { display: flex; flex-direction: column; gap: 3px; }
 .exec-head .k {
   font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.3em; color: var(--dim);
   margin-right: 10px;
@@ -354,8 +361,9 @@ body.cinematic .map, body.cinematic .hint, body.cinematic .story { opacity: 0; p
 }
 .exec-head .frames {
   font-family: var(--mono); font-size: 9.5px; color: var(--dim);
-  font-variant-numeric: tabular-nums; white-space: nowrap;
+  font-variant-numeric: tabular-nums; white-space: nowrap; margin-top: 2px;
 }
+.exec-head .action { margin-left: 0 !important; display: block; margin-top: 3px; }
 
 .langs { display: flex; gap: 4px; margin: 11px 0 10px; flex-wrap: wrap; }
 .lang {
@@ -376,35 +384,35 @@ body.cinematic .map, body.cinematic .hint, body.cinematic .story { opacity: 0; p
 /* The instruction itself: the largest, cleanest type on the screen. */
 .native-line {
   font-family: var(--indic);
-  font-size: 21px; line-height: 1.62; color: #f2f7fa;
+  font-size: 17px; line-height: 1.6; color: #f2f7fa;
   letter-spacing: 0.005em; margin: 2px 0 8px;
   text-wrap: pretty;
 }
 .native-line.missing { font-family: var(--mono); font-size: 13px; color: var(--bad); letter-spacing: 0.14em; }
-.gloss-line { font-size: 12.5px; line-height: 1.58; color: var(--dim); margin-bottom: 12px; }
+.gloss-line { font-size: 11.5px; line-height: 1.55; color: var(--dim); margin-bottom: 12px; }
 .gloss-line[hidden] { display: none; }
 
 .exec .track { position: relative; height: 4px; background: rgba(255,255,255,0.09); cursor: pointer; }
 .exec .track i { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
 .exec .track b { position: absolute; top: -4px; width: 2px; height: 12px; background: var(--text); }
-.exec .ctl { display: flex; gap: 4px; margin-top: 11px; align-items: center; }
+.exec .ctl { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 11px; align-items: center; }
 .exec .ctl button {
   font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.14em; color: var(--dim);
   background: rgba(255,255,255,0.03); border: 1px solid var(--line); padding: 6px 11px; cursor: pointer;
 }
 .exec .ctl button:hover { color: var(--text); border-color: var(--line-strong); }
 .exec .ctl button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
-.exec .ctl .spacer { flex: 1; }
+.exec .ctl .spacer { flex-basis: 100%; height: 0; }
 .exec .ctl .prov {
   font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.18em; color: var(--warn);
-  border: 1px solid rgba(224,164,79,0.4); padding: 5px 9px; margin-right: 6px;
+  border: 1px solid rgba(224,164,79,0.4); padding: 5px 9px;
 }
 
 body.cinematic .exec, body.storytelling .exec { opacity: 0; pointer-events: none; }
 
 @media (max-width: 1100px) {
-  .exec { width: calc(100vw - 60px); bottom: 92px; }
-  .native-line { font-size: 18px; }
+  .exec { width: 320px; }
+  .native-line { font-size: 15px; }
 }
 
 /* =========================================================== annotations */

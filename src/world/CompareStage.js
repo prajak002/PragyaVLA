@@ -69,7 +69,7 @@ export class CompareStage {
       const p = dir.clone().multiplyScalar(ROW_R)
         .addScaledVector(perp, -span / 2 + i * SPACING);
       // Facing outward along the bearing — square to the comparison camera.
-      h.overrideStage(p, b);
+      h.overrideStage(p, b, 0);
       h.t = 0;
     });
     this._borrowed = list;

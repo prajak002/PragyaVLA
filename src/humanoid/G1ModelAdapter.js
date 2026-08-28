@@ -19,7 +19,7 @@ import URDFLoader from 'urdf-loader';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { HumanoidModel } from './HumanoidModel.js';
 import { GroundContactSolver } from '../motion/GroundContactSolver.js';
-import { G1_URDF_TEXT, G1_MESH_URLS, G1_MESH_LOD_URLS, G1_MESH_COUNT } from '../assets/g1/index.js';
+import { G1_URDF_TEXT, G1_MESH_URLS, G1_MESH_COUNT } from '../assets/g1/index.js';
 import { G1_JOINTS, NATURAL_LIMITS, NATURAL_ROOT, clamp } from '../motion/Pose.js';
 
 /** Every joint a pose may drive. A rename upstream fails at load, not on screen. */
@@ -105,12 +105,7 @@ export class G1ModelAdapter extends HumanoidModel {
         : res())))));
 
     const geometries = new Map();
-    const lodGeometries = new Map();
     await load(G1_MESH_URLS, geometries, true);
-    // The decimated set is an optimisation, not a dependency: if it is missing
-    // the troupe simply draws at full resolution everywhere.
-    try { await load(G1_MESH_LOD_URLS, lodGeometries, false); } catch { /* optional */ }
-    this._lodGeometries = lodGeometries;
 
     const loader = new URDFLoader(new LoadingManager());
     loader.packages = { g1_description: 'robots/g1' };
@@ -155,29 +150,6 @@ export class G1ModelAdapter extends HumanoidModel {
     if (!this._robot) throw new Error('G1ModelAdapter.templateMeshes before prepare()');
     const out = [];
     this._robot.traverse((o) => { if (o.isMesh) out.push(o); });
-    return out;
-  }
-
-  /**
-   * The same links at reduced resolution, in the SAME order, so an instanced
-   * field can swap level per robot by writing the same matrix to a different
-   * slot. Returns null if the decimated set is not present.
-   */
-  templateMeshesLod() {
-    const lod = this._lodGeometries;
-    if (!lod || !lod.size) return null;
-    const out = [];
-    let missing = 0;
-    this._robot.traverse((o) => {
-      if (!o.isMesh) return;
-      const base = o.userData.meshBase;
-      const geo = base && lod.get(base);
-      if (!geo) missing++;
-      out.push(new Mesh(geo || o.geometry, o.material));
-    });
-    if (missing) {
-      console.warn(`G1 LOD: ${missing} links have no decimated geometry; using full resolution for those`);
-    }
     return out;
   }
 

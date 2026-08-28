@@ -194,10 +194,11 @@ export class Navigator {
     // There is no building now, so the bounds are the populated floor plus a
     // margin — far enough to frame everything, close enough that you cannot
     // wander into empty white.
-    const X = app.layout.spanX * 0.9;
-    app.camera.position.x = Math.max(-X, Math.min(X, app.camera.position.x));
-    app.camera.position.z = Math.max(-34, Math.min(app.layout.spanZ + 26, app.camera.position.z));
-    app.camera.position.y = Math.max(0.6, Math.min(26, app.camera.position.y));
+    // Inside the hall, above the floor, below the truss.
+    const H = app.layout.hallHalf - 3;
+    app.camera.position.x = Math.max(-H, Math.min(H, app.camera.position.x));
+    app.camera.position.z = Math.max(-H, Math.min(H, app.camera.position.z));
+    app.camera.position.y = Math.max(0.9, Math.min(24, app.camera.position.y));
   }
 
   get shift() { return this._shift; }

@@ -16,7 +16,7 @@ import {
   Mesh, MeshBasicMaterial, Points, PointsMaterial, RingGeometry, SphereGeometry,
   Vector3, DoubleSide,
 } from 'three';
-import { Surface, frame, field, pill, rule } from './Surface.js';
+import { Surface, frame, field, pill, rule, MONO } from './Surface.js';
 
 const ACCENT = 0x5fd0c4;
 const WARM = 0xe0a44f;
@@ -132,6 +132,30 @@ export class Overlays {
     this.facing = new Line(this.facingGeo, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
     this.group.add(this.facing);
 
+    // SELECTION PIN. A ring on the floor is not enough to find one robot among
+    // a hundred: it is a metre wide, at ankle height, and behind whatever is in
+    // front of it. A vertical stem with a labelled head, drawn on top of the
+    // scene, is findable at any distance and from any angle.
+    this.pinGeo = new BufferGeometry();
+    this.pinGeo.setAttribute('position', new BufferAttribute(new Float32Array(6), 3));
+    this.pin = new Line(this.pinGeo, new LineBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false,
+    }));
+    this.pin.renderOrder = 10;
+    this.pin.frustumCulled = false;
+    this.group.add(this.pin);
+
+    this.pinHead = new Mesh(new SphereGeometry(0.055, 14, 12), new MeshBasicMaterial({
+      color: ACCENT, depthTest: false,
+    }));
+    this.pinHead.renderOrder = 11;
+    this.group.add(this.pinHead);
+
+    this.pinLabel = new Surface(1.15, 0.30, { ppm: 460 });
+    this.pinLabel.mesh.material.depthTest = false;
+    this.pinLabel.group.renderOrder = 12;
+    this.group.add(this.pinLabel.group);
+
     // The spatial readout that follows the selected humanoid.
     // Sized to sit BESIDE a 1.32 m robot in a close-up, not to replace it.
     this.panel = new Surface(1.02, 0.90, { ppm: 620, backing: true });
@@ -143,15 +167,32 @@ export class Overlays {
 
   setVisible(v) {
     for (const o of [this.ring, this.ring2, this.skeleton, this.joints, this.path,
-      this.facing, ...this.contacts, ...this.contactRings, ...this.hands.map((h) => h.line)]) {
+      this.facing, this.pin, this.pinHead, ...this.contacts, ...this.contactRings,
+      ...this.hands.map((h) => h.line)]) {
       o.visible = v;
     }
+    this.pinLabel.group.visible = v;
     this.panel.group.visible = v;
     this._on = v;
   }
 
   attach(humanoid) {
     this.humanoid = humanoid;
+    this.pinLabel.draw((ctx, w, h) => {
+      ctx.fillStyle = 'rgba(6,10,14,0.94)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#5fd0c4';
+      ctx.fillRect(0, h - 3, w, 3);
+      ctx.textAlign = 'center';
+      ctx.font = `700 ${h * 0.46}px ${MONO}`;
+      ctx.letterSpacing = `${h * 0.06}px`;
+      ctx.fillStyle = '#eaf6f4';
+      ctx.fillText(humanoid.id, w / 2, h * 0.52);
+      ctx.letterSpacing = '0px';
+      ctx.font = `500 ${h * 0.20}px ${MONO}`;
+      ctx.fillStyle = 'rgba(150,200,196,0.9)';
+      ctx.fillText('SELECTED', w / 2, h * 0.84);
+    });
     this.profile = OVERLAY_PROFILES[humanoid.clip?.package] || DEFAULT_PROFILE;
     for (const h of this.hands) h.buf.length = 0;
     this._pairs = this._skeletonPairs(humanoid.instance.robot);
@@ -282,6 +323,23 @@ export class Overlays {
       a[3] = p.x + Math.cos(dir) * 1.5; a[4] = 0.03; a[5] = p.z + Math.sin(dir) * 1.5;
       this.facingGeo.attributes.position.needsUpdate = true;
     }
+
+    // ---- selection pin ---------------------------------------------------
+    const top = p.y + h.instance.height + 0.12;
+    const a = this.pinGeo.attributes.position.array;
+    a[0] = p.x; a[1] = p.y + h.instance.height * 0.55; a[2] = p.z;
+    a[3] = p.x; a[4] = top + 0.32; a[5] = p.z;
+    this.pinGeo.attributes.position.needsUpdate = true;
+    this.pinHead.position.set(p.x, top + 0.32, p.z);
+    // The head and its label hold a constant apparent size, so the pin is as
+    // findable from across the hall as it is from two metres away.
+    const camD = this._v.copy(camera.position).distanceTo(p);
+    const k = Math.max(0.8, camD * 0.05);
+    this.pinHead.scale.setScalar(k);
+    this.pinLabel.group.position.set(p.x, top + 0.32 + 0.22 * k, p.z);
+    this.pinLabel.group.scale.setScalar(k);
+    this.pinLabel.group.rotation.set(0,
+      Math.atan2(camera.position.x - p.x, camera.position.z - p.z), 0);
 
     // ---- panel -----------------------------------------------------------
     this.panel.group.visible = this.flags.panel;

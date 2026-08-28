@@ -7,21 +7,22 @@
  * corpus or a robot of unknown height.
  */
 import {
-  ACESFilmicToneMapping, Color, Fog, PCFSoftShadowMap, PerspectiveCamera,
-  PMREMGenerator, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3,
-  WebGLRenderer, Clock,
+  ACESFilmicToneMapping, Color, Fog, HalfFloatType, PCFSoftShadowMap,
+  PerspectiveCamera, PMREMGenerator, Raycaster, Scene, SRGBColorSpace, Vector2,
+  Vector3, WebGLRenderer, WebGLRenderTarget, Clock,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
 import { Dataset } from '../data/Dataset.js';
 import { MotionLibrary } from '../motion/MotionLibrary.js';
 import { buildLanguageLayout } from '../world/LanguageLayout.js';
-import { Stage } from '../world/Stage.js';
+import { Lab } from '../world/Lab.js';
 import { G1ModelAdapter } from '../humanoid/G1ModelAdapter.js';
 import { HumaModelAdapter } from '../humanoid/HumaModelAdapter.js';
 import { EmbodimentRegistry } from '../humanoid/HumanoidModel.js';
@@ -41,7 +42,14 @@ import { loadBrand } from '../render/Brand.js';
  * Humanoids per language column. Five columns of forty is two hundred distinct
  * motions on the floor at once — every robot a different clip, no repeats.
  */
-export const PER_COLUMN = 40;
+/**
+ * Humanoids per language platform. Twenty apiece is a hundred robots, each on a
+ * distinct clip. It is the interim from RENDER_QUALITY_FIX.md §6: with the LOD
+ * removed every robot draws the full 160k-triangle mesh, and 200 of those is
+ * 32M triangles a frame. Raise it here if you want the bigger crowd and can
+ * accept the frame rate.
+ */
+export const PER_PLATFORM = 20;
 
 export class App {
   constructor(canvas, { onProgress = () => {} } = {}) {
@@ -77,31 +85,30 @@ export class App {
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
+    renderer.toneMappingExposure = 1.06;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer = renderer;
 
-    // White, and fogged to white, so the floor dissolves at the horizon and the
-    // scene has no visible edge. The reference has no room and neither does this.
+    // Dark hall. A light-shelled robot needs a dark ground to have a
+    // silhouette at all, and the teal/amber signal colours only read as signal
+    // against it.
     const scene = new Scene();
-    scene.background = new Color(0xffffff);
-    // Far enough out that the horizon dissolves without fogging the floor you
-    // are standing on — at 46 m the whole troupe was already white.
-    scene.fog = new Fog(0xffffff, 105, 300);
+    scene.background = new Color(0x070a0d);
+    scene.fog = new Fog(0x070a0d, 88, 220);
     this.scene = scene;
 
     // Opens on the same framing as the GLOBAL_OVERVIEW preset — inside the
     // hall, below the truss. Starting above the roof line looked like a
     // cutaway of the building rather than a room you are standing in.
-    const camera = new PerspectiveCamera(52, innerWidth / innerHeight, 0.12, 460);
-    camera.position.set(0, 12.8, 51);
+    const camera = new PerspectiveCamera(44, innerWidth / innerHeight, 0.12, 460);
+    camera.position.set(0, 22, 55);
     this.camera = camera;
 
     // Indoor IBL. A machined shell without an environment map reads as plastic.
     const pmrem = new PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.40;
+    scene.environmentIntensity = 0.34;
     pmrem.dispose();
 
     // ---- data ------------------------------------------------------------
@@ -115,13 +122,13 @@ export class App {
     this.brand = await loadBrand();
 
     p(0.24, 'laying out language columns');
-    this.layout = buildLanguageLayout(this.dataset, { perColumn: PER_COLUMN });
+    this.layout = buildLanguageLayout(this.dataset, { perPlatform: PER_PLATFORM });
 
     // ---- world -----------------------------------------------------------
-    p(0.34, 'building stage');
-    this.stage = new Stage(this.layout, this.dataset, this.brand);
+    p(0.34, 'building the lab');
+    this.stage = new Lab(this.layout, this.dataset, this.brand);
     scene.add(this.stage.group);
-    // Kept as aliases so Quality and the frame loop need no special-casing.
+    // Alias, so Quality and the shadow focus need no special-casing.
     this.facility = this.stage;
 
     // ---- embodiments -----------------------------------------------------
@@ -149,12 +156,25 @@ export class App {
     this._annV = new Vector3();
     this.annotations = new Annotations(this, document.getElementById('ui'));
     this.director = new CameraDirector(camera, renderer.domElement, this.layout);
-    this.director.controls.target.set(0, 2.4, -3);
+    this.director.controls.target.set(0, 2.6, 0);
     this.director.controls.update();
     this.compare = new CompareStage(this);
     this.navigator = new Navigator(this);
 
-    const composer = new EffectComposer(renderer);
+    // MULTISAMPLED COMPOSER TARGET.
+    //
+    // `antialias: true` on WebGLRenderer applies to the DEFAULT FRAMEBUFFER
+    // only. The moment anything renders through an EffectComposer the output
+    // goes to a WebGLRenderTarget instead, and three creates that target with
+    // samples: 0 unless told otherwise — so the flag had been doing nothing,
+    // and every edge in the scene was hard-aliased. Thin distant structures
+    // (shins, forearms, the neck, panel edges) are exactly what that destroys.
+    const size = renderer.getDrawingBufferSize(new Vector2());
+    const target = new WebGLRenderTarget(size.x, size.y, {
+      type: HalfFloatType,        // headroom for ACES tone mapping downstream
+      samples: 4,                 // 4x MSAA, resolved before the post chain
+    });
+    const composer = new EffectComposer(renderer, target);
     composer.addPass(new RenderPass(scene, camera));
 
     // Ground-truth ambient occlusion. A machined shell is mostly concave detail
@@ -187,10 +207,17 @@ export class App {
     this.bloom.enabled = false;
     composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
+
+    // SMAA after tone mapping, as a second line on the edges MSAA cannot see —
+    // MSAA is geometric only, so it does nothing for high-contrast shading
+    // transitions across a face. Cheap, and it works in LDR after OutputPass.
+    this.smaa = new SMAAPass();
+    composer.addPass(this.smaa);
     this.composer = composer;
 
     this.quality = new Quality({
-      renderer, composer, bloom: this.bloom, gtao: this.gtao, facility: this.facility, app: this,
+      renderer, composer, bloom: this.bloom, gtao: this.gtao, smaa: this.smaa,
+      facility: this.facility, app: this,
     });
 
     addEventListener('resize', () => this._resize());
@@ -211,6 +238,7 @@ export class App {
     this.composer.setSize(innerWidth, innerHeight);
     this.bloom?.setSize(innerWidth, innerHeight);
     this.gtao?.setSize(innerWidth, innerHeight);
+    this.smaa?.setSize(innerWidth, innerHeight);
     this.quality?.apply();
   }
 
@@ -229,6 +257,8 @@ export class App {
 
     const hitH = this.raycaster.intersectObjects(this.troupe.pickables, false)[0];
     if (hitH) { this.select(hitH.object.userData.humanoid); return; }
+    const hitP = this.raycaster.intersectObjects(this.stage.pickables, false)[0];
+    if (hitP) { this.focusZone(hitP.object.userData.zone); return; }
     this.select(null);
   }
 
@@ -240,7 +270,8 @@ export class App {
     this.pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const h = this.raycaster.intersectObjects(this.troupe.pickables, false)[0];
-    const target = h ? h.object.userData.humanoid : null;
+    const z = h ? null : this.raycaster.intersectObjects(this.stage.pickables, false)[0];
+    const target = h ? h.object.userData.humanoid : (z ? z.object.userData.zone : null);
     this.canvas.style.cursor = target ? 'pointer' : 'default';
     if (target !== this.hovered) {
       this.hovered = target;
@@ -259,6 +290,24 @@ export class App {
     if (humanoid) {
       this.overlays.attach(humanoid);
       this.setActiveZone(humanoid.zone);
+      // Go to it. Picking a robot out of a hundred and then leaving the camera
+      // where it was is the reason it was hard to tell which one was selected.
+      if (this.autoFrameOnSelect !== false) {
+        // Fly in, then LOCK ON. A static framing loses the subject within a
+        // second or two, because these are recorded clips that walk, spin and
+        // travel — which is exactly why it was hard to tell which robot was
+        // selected. Following keeps it in the same part of frame throughout.
+        this.director.flyTo(this.director.humanoidFraming(humanoid), {
+          duration: 1.4,
+          onDone: () => {
+            if (this.selected === humanoid) {
+              this.director.followHumanoid(humanoid, {
+                distance: 3.6, height: humanoid.instance.height * 0.95, azimuth: 0.95, lead: 0.35,
+              });
+            }
+          },
+        });
+      }
     } else if (this.activeZone) {
       // Deselecting has to put the room back. Leaving the zone active left its
       // pylon lit and the roaming spotlight burning over an empty bay for the
@@ -280,11 +329,16 @@ export class App {
     const clear = [];
     if (this.selected) {
       const h = this.selected;
-      // Half-extents, deliberately tight: a generous box around a robot that
-      // fills a close-up frame leaves nowhere legal for its own callouts.
+      // Half-extents, generous on purpose. A callout that covers the machine
+      // it is describing is worse than no callout: the motion is the thing you
+      // came to watch. The layer will route these to a gutter rather than
+      // squeeze them alongside, which is the correct trade.
+      // Tall enough to cover the head and the selection pin above it, so no
+      // card lands over the machine or the marker that identifies it.
       clear.push({
-        center: () => this._annV.copy(h.root.position).setY(h.instance.height * 0.52),
-        radius: 0.48, height: h.instance.height * 0.56,
+        center: () => this._annV.copy(h.root.position)
+          .setY((h.groundY || 0) + h.instance.height * 0.72),
+        radius: 0.85, height: h.instance.height * 1.05,
       });
     }
     for (const e of this.compare.active?.entries || []) {
@@ -300,6 +354,7 @@ export class App {
   /** The active language column, or null for the whole floor. */
   setActiveZone(column) {
     this.activeZone = column;
+    this.stage.setActive(column?.id || null);
     this.refreshAnnotations();
     this.emit('zone', column);
   }
@@ -316,18 +371,21 @@ export class App {
       this._raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, this.clock.getDelta());
 
-      this.troupe.update(dt);
+      this.troupe.update(dt, this.camera);
       this.navigator.update(dt);
       this.director.update(dt);
-      this.stage.update(this.camera);
+      // The strand lights bottom-up as a selection resolves.
+      this._strand = this.selected
+        ? Math.min(6, (this._strand || 0) + dt * 4)
+        : Math.max(0, (this._strand || 0) - dt * 7);
+      this.stage.update(dt, {
+        camera: this.camera,
+        activeStages: Math.round(this._strand),
+        energy: this.selected ? 1 : 0.35,
+      });
+      this.facility.focusShadows(this.director.controls.target);
       this.overlays.update(dt, this.camera);
       this.annotations.update(dt);
-
-      this._lodAcc = (this._lodAcc || 0) + dt;
-      if (this._lodAcc > 0.3) {
-        this._lodAcc = 0;
-        this.troupe.updateLod(this.camera.position, this.lodNear ?? 6, this.selected);
-      }
 
       this.emit('frame', dt);
       this.composer.render();

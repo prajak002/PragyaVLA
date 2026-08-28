@@ -108,6 +108,72 @@ def read_clip(path):
     return T, ja, bp, bq
 
 
+# Joints that carry a motion's readable content. Wrist roll and the waist
+# contribute almost nothing to a silhouette at troupe scale.
+EXPRESSIVE = list(range(0, 12)) + [12] + [15, 16, 17, 18, 22, 23, 24, 25]
+
+
+def motion_score(T, ja, bp):
+    """
+    How much MOTION a clip actually contains, so the floor can be filled with
+    the most distinctive takes rather than whatever came first in the file
+    listing. Every term is measured off the recorded joint stream.
+
+      excursion   total angular range summed over the expressive joints —
+                  separates a kick from a stand
+      activity    how many joints move at all; a clip that moves eighteen
+                  joints reads as a whole-body action, one that moves three
+                  reads as a fidget
+      pace        mean absolute joint velocity, so slow drifts score below
+                  something with attack
+      travel      net root displacement and height variation, which is what
+                  makes locomotion and jumps legible from a distance
+
+    Returned as a dict so the report can show WHY a clip ranked where it did.
+    """
+    J = 29
+    ranges, vel = [], 0.0
+    for j in EXPRESSIVE:
+        col = ja[j::J]
+        lo = hi = col[0]
+        prev = col[0]
+        d = 0.0
+        for v in col:
+            if v < lo: lo = v
+            if v > hi: hi = v
+            d += abs(v - prev)
+            prev = v
+        ranges.append(hi - lo)
+        vel += d
+    excursion = sum(ranges)
+    active = sum(1 for r in ranges if r > 0.20)
+    pace = vel / max(1, T)
+
+    xs, ys, zs = bp[0::3], bp[1::3], bp[2::3]
+    travel = math.hypot(xs[-1] - xs[0], ys[-1] - ys[0])
+    span = math.hypot(max(xs) - min(xs), max(ys) - min(ys))
+    lift = max(zs) - min(zs)
+
+    # Normalised and weighted. The constants are the corpus's own rough upper
+    # quartiles, so a score near 1 means "as lively as the liveliest takes".
+    score = (
+        0.34 * min(1.0, excursion / 26.0)
+        + 0.26 * min(1.0, active / 16.0)
+        + 0.18 * min(1.0, pace / 0.85)
+        + 0.14 * min(1.0, span / 4.0)
+        + 0.08 * min(1.0, lift / 0.45)
+    )
+    return {
+        'score': round(score, 4),
+        'excursion': round(excursion, 2),
+        'activeJoints': active,
+        'pace': round(pace, 4),
+        'travel': round(travel, 2),
+        'span': round(span, 2),
+        'lift': round(lift, 3),
+    }
+
+
 def pack(T, ja, bp, bq):
     """
     Structure-of-arrays so the browser can decode each block in one pass.
@@ -234,6 +300,7 @@ def main():
         xs = bp[0::3]
         ys = bp[1::3]
         travel = math.hypot(xs[-1] - xs[0], ys[-1] - ys[0])
+        metrics = motion_score(T, ja, bp)
 
         clips.append({
             'id': cid,
@@ -266,10 +333,22 @@ def main():
                 'preview': r['video_basename'],
                 'url': r['npz_url'],
             },
+            'motion': metrics,
+            'score': metrics['score'],
             'travelM': round(travel, 3),
             'rootHeightM': [round(min(zs), 3), round(max(zs), 3)],
             'descriptions': descriptions,
         })
+
+    # Rank within each caption language, so every column can be filled from the
+    # liveliest takes that language actually has.
+    by_lang = defaultdict(list)
+    for c in clips:
+        by_lang[list(c['descriptions'].keys())[0]].append(c)
+    for group in by_lang.values():
+        group.sort(key=lambda c: -c['score'])
+        for i, c in enumerate(group):
+            c['rank'] = i
 
     by_cat = defaultdict(list)
     for c in clips:
@@ -333,7 +412,24 @@ def main():
         json.dump({'files': sorted(resident), 'fps': FPS, 'format': 'PG1M/1'}, f)
 
     size = sum(os.path.getsize(os.path.join(out_motion, f)) for f in os.listdir(out_motion))
+    scores = sorted(c['score'] for c in clips)
+    q = lambda f: scores[int(len(scores) * f)]
     print(f'clips {len(clips)} / {len(rows)}   skipped {len(skipped)}')
+    print(f'motion score  min {scores[0]:.3f}  p25 {q(.25):.3f}  p50 {q(.5):.3f}  '
+          f'p75 {q(.75):.3f}  max {scores[-1]:.3f}')
+    top = sorted(clips, key=lambda c: -c['score'])[:6]
+    print('liveliest takes:')
+    for c in top:
+        m = c['motion']
+        print(f"  {c['score']:.3f}  {c['semanticAction'][:34]:<34} "
+              f"exc={m['excursion']:6.1f} joints={m['activeJoints']:2d} "
+              f"pace={m['pace']:.2f} span={m['span']:.1f}")
+    dull = sorted(clips, key=lambda c: c['score'])[:4]
+    print('dullest takes (ranked last, still available):')
+    for c in dull:
+        m = c['motion']
+        print(f"  {c['score']:.3f}  {c['semanticAction'][:34]:<34} "
+              f"exc={m['excursion']:6.1f} joints={m['activeJoints']:2d}")
     print(f'frames {total_frames:,}   motion payload {size/1e6:.1f} MB   '
           f'atlas {os.path.getsize(os.path.join(ROOT,"public","data","atlas.json"))/1e6:.2f} MB')
     for p in packages:
