@@ -13,10 +13,10 @@ import { BRAND, wordmarkAlpha } from './Brand.js';
 
 export const PALETTE = {
   ink: '#0b0d10',
-  floor: '#31353b',
-  floorLine: '#585d66',
+  floor: '#c6c9cd',
+  floorLine: '#9aa0a8',
   floorMark: '#c8b273',
-  wall: '#2b2f35',
+  wall: '#d0d3d7',
   panel: '#171a1f',
   carpet: '#16232b',
   carpetInk: '#e8eef2',

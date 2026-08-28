@@ -72,7 +72,7 @@ export class Lab {
     ft.roughnessMap.repeat.set(H, H);
     const floor = new Mesh(new PlaneGeometry(H * 2, H * 2), new MeshStandardMaterial({
       map: ft.map, roughnessMap: ft.roughnessMap,
-      roughness: 1, metalness: 0.04, envMapIntensity: 0.3,
+      roughness: 1, metalness: 0.03, envMapIntensity: 0.22,
     }));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -83,7 +83,7 @@ export class Lab {
     const wt = wallTexture();
     wt.repeat.set(H / 3, W / 6);
     const wallMat = new MeshStandardMaterial({
-      map: wt, roughness: 0.88, metalness: 0.04, side: DoubleSide, envMapIntensity: 0.3,
+      map: wt, roughness: 0.9, metalness: 0.03, side: DoubleSide, envMapIntensity: 0.22,
     });
     for (let i = 0; i < 4; i++) {
       const w = new Mesh(new PlaneGeometry(H * 2, W), wallMat);
@@ -95,7 +95,7 @@ export class Lab {
     }
 
     const roof = new Mesh(new PlaneGeometry(H * 2, H * 2), new MeshStandardMaterial({
-      color: 0x0a0c0f, roughness: 0.96, side: BackSide,
+      color: 0x2a2d32, roughness: 0.96, side: BackSide,
     }));
     roof.rotation.x = -Math.PI / 2;
     roof.position.y = W;
@@ -427,8 +427,8 @@ export class Lab {
   }
 
   _buildLight() {
-    this.group.add(new HemisphereLight(0x9fb6c4, 0x14171b, 0.42));
-    this.group.add(new AmbientLight(0x7f95a8, 0.16));
+    this.group.add(new HemisphereLight(0xdce6ef, 0x9aa0a6, 0.34));
+    this.group.add(new AmbientLight(0xbcc8d2, 0.12));
 
     const key = new DirectionalLight(0xfff2df, 1.6);
     key.position.set(24, 32, 16);

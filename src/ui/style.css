@@ -60,28 +60,37 @@ canvas#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: bl
 #fatal pre { font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--dim); white-space: pre-wrap; margin: 0; }
 
 /* --------------------------------------------------------------- chrome */
-/* .stats and .brand are the only persistent chrome without a panel behind them,
-   so a bright object passing under them — the core column, a lit bay — blooms
-   through and washes the type out at some camera angles and not others. Same
-   fix as .tour-caption already uses: shadow the glyphs rather than adding a
-   plate, which would put two more opaque rectangles in the corners. */
+/* .stats and .brand sit over the scene with no panel behind them, and the scene
+   is now pale walls in some framings and dark platforms in others — so light
+   type alone is unreadable half the time and a shadow alone is not enough.
+   A soft corner scrim, feathered to nothing, carries the type over either
+   without putting two opaque rectangles in the corners. */
 .brand, .stats { text-shadow: 0 1px 10px rgba(0, 0, 0, 0.92), 0 0 3px rgba(0, 0, 0, 0.7); }
+.brand::before, .stats::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  inset: -30px -46px -34px -46px;
+  background: radial-gradient(135% 135% at var(--sx, 0%) 0%,
+    rgba(4, 7, 10, 0.94) 0%, rgba(4, 7, 10, 0.86) 30%,
+    rgba(4, 7, 10, 0.55) 58%, rgba(4, 7, 10, 0) 88%);
+}
+.brand { --sx: 0%; }
+.stats { --sx: 100%; }
 
-.brand { position: fixed; top: 22px; left: 26px; }
+.brand { position: fixed; top: 22px; left: 26px; isolation: isolate; }
 .brand .name { font-size: 19px; font-weight: 700; letter-spacing: 0.2em; }
 .brand .name span { color: var(--accent); }
-.brand .sub { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.32em; color: var(--dim); margin-top: 6px; }
+.brand .sub { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.32em; color: #b7c6d2; margin-top: 6px; }
 .brand .engine {
   font-family: var(--mono); font-size: 9px; letter-spacing: 0.16em; color: var(--warn);
   margin-top: 10px; border: 1px solid rgba(224,164,79,0.34); display: inline-block;
   padding: 4px 8px; background: rgba(224,164,79,0.07);
 }
 
-.stats { position: fixed; top: 22px; right: 26px; text-align: right; font-family: var(--mono); }
+.stats { position: fixed; top: 22px; right: 26px; text-align: right; font-family: var(--mono); isolation: isolate; }
 .stats dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 3px 14px; justify-content: end; }
-.stats dt { font-size: 9px; letter-spacing: 0.24em; color: var(--dim); text-transform: uppercase; }
+.stats dt { font-size: 9px; letter-spacing: 0.24em; color: #b7c6d2; text-transform: uppercase; }
 .stats dd { margin: 0; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
-.stats .fps { margin-top: 10px; font-size: 9.5px; letter-spacing: 0.18em; color: var(--dimmer); }
+.stats .fps { margin-top: 10px; font-size: 9.5px; letter-spacing: 0.18em; color: rgba(183,198,210,0.72); }
 
 /* ----------------------------------------------------------------- bar */
 .bar {
@@ -215,7 +224,7 @@ body.cinematic .bar:hover { opacity: 1; }
 .map.hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
 .map canvas { display: block; width: 100%; height: auto; }
 .map-legend {
-  font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.16em; color: var(--dimmer);
+  font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.16em; color: var(--dim);
   text-transform: uppercase; text-align: center; padding: 6px 0 3px;
 }
 

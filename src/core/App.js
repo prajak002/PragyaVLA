@@ -94,8 +94,10 @@ export class App {
     // silhouette at all, and the teal/amber signal colours only read as signal
     // against it.
     const scene = new Scene();
-    scene.background = new Color(0x070a0d);
-    scene.fog = new Fog(0x070a0d, 88, 220);
+    // Background and fog track the WALL, not the old dark hall: with pale
+    // surfaces a dark distance-fog would read as smoke rather than depth.
+    scene.background = new Color(0xbfc3c8);
+    scene.fog = new Fog(0xbfc3c8, 95, 240);
     this.scene = scene;
 
     // Opens on the same framing as the GLOBAL_OVERVIEW preset — inside the
