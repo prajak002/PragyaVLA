@@ -3,4 +3,9 @@ dist/
 shots/
 .DS_Store
 __pycache__/
-public/motion/g1/
+# public/motion/g1/ is NOT ignored. It holds the recorded G1 joint streams —
+# 16 MB, and the only thing that makes a robot perform its own instruction.
+# index.json (committed) declares them resident, so if the blocks are absent
+# every fetch 404s and the floor silently falls back to synthesised motion:
+# real instructions over invented movement, on every humanoid, in production
+# only. That is exactly what shipped to Vercel.
