@@ -17,6 +17,14 @@ import { rng } from '../motion/Pose.js';
 import { InstancedField } from './InstancedField.js';
 import { ContactShadows } from '../render/ContactShadows.js';
 
+/**
+ * Below this build-time motion score a clip is a calibration take, a held pose
+ * or a near-static conversation clip. Roughly the corpus's 20th percentile —
+ * low enough that the quiet but meaningful takes (a wave, a bow) are in play,
+ * high enough that nothing dead reaches the floor.
+ */
+const LIVELINESS_FLOOR = 0.32;
+
 export class Troupe {
   constructor({ layout, dataset, library, model }) {
     this.layout = layout;
@@ -66,50 +74,80 @@ export class Troupe {
   }
 
   /**
-   * The `count` most active clips captioned in `langId`, spread across motion
-   * categories, never repeating one already handed out.
+   * `count` clips captioned in `langId`, chosen to be UNLIKE ONE ANOTHER.
    *
-   * Two things are balanced here, and both matter:
+   * The previous rule was "liveliest first": each category's clips sorted by
+   * the build-time motion score, taken from the top. That is a defensible way
+   * to avoid dead takes and a bad way to fill a floor, because liveliness is
+   * one axis and the corpus is dense at the top of it. Seventy-one of the
+   * hundred clips it put on the floor came from the corpus's top decile, and
+   * they are top-decile for the same reason: big, fast, whole-body motion. A
+   * hundred of those read as a hundred robots doing the same thing, and the
+   * takes that most clearly answer their instruction — a wave, a bow, a punch,
+   * a sit — never appeared at all, because none of them scores highly.
    *
-   *   LIVELINESS — each category's clips are taken best-first by the motion
-   *     score computed at build time (angular excursion, how many joints move,
-   *     pace, root travel). A quarter of this corpus barely moves: calibration
-   *     takes, held poses, near-static conversation clips, some with ZERO
-   *     joints above threshold. Dealing in file order put those on the floor
-   *     alongside kicks and dances, which is why the troupe read as though
-   *     every robot were doing the same thing.
+   * So liveliness becomes a FLOOR rather than a ranking (it still keeps the
+   * calibration takes and held poses off the stage), and the pick itself is
+   * farthest-point sampling over each clip's pose signature: take the
+   * candidate least like everything already standing on the floor. The
+   * round-robin over categories stays, so a column is still not twenty dances.
    *
-   *   VARIETY — the pick still round-robins across categories, so a column is
-   *     not twenty dances just because dances score highest.
+   * `_far` carries each clip's distance to the nearest clip already chosen,
+   * across every column, so the whole floor is spread rather than each column
+   * separately.
    */
   _clipsFor(langId, count) {
     this._used = this._used || new Set();
+    this._far = this._far || new Map();
+
     const pool = this.dataset.clips.filter((c) => this.dataset.primaryLanguage(c) === langId);
+    // The floor, not a ranking. A quarter of this corpus barely moves.
+    const lively = pool.filter((c) => (c.score ?? 0) >= LIVELINESS_FLOOR && c.sig?.length);
     const byCat = new Map();
-    for (const c of pool) {
+    for (const c of (lively.length >= count ? lively : pool)) {
       if (!byCat.has(c.package)) byCat.set(c.package, []);
       byCat.get(c.package).push(c);
     }
-    // Liveliest first inside every category.
+    // Liveliest first only decides the OPENING pick in each category, when
+    // nothing is on the floor yet to be different from.
     for (const list of byCat.values()) list.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
 
     const cats = [...byCat.keys()].sort();
     const out = [];
-    for (let round = 0; out.length < count && round < 64; round++) {
+    for (let round = 0; out.length < count && round < 512; round++) {
       let progressed = false;
       for (const cat of cats) {
-        const list = byCat.get(cat);
-        if (round >= list.length) continue;
-        const c = list[round];
-        if (this._used.has(c.id)) continue;
-        this._used.add(c.id);
-        out.push(c);
-        progressed = true;
         if (out.length >= count) break;
+        const list = byCat.get(cat);
+        let best = null, bestD = -1;
+        for (const c of list) {
+          if (this._used.has(c.id)) continue;
+          const d = this._far.get(c.id) ?? Infinity;
+          if (d > bestD) { bestD = d; best = c; }
+        }
+        if (!best) continue;
+        this._used.add(best.id);
+        out.push(best);
+        progressed = true;
+        this._noteChosen(best);
       }
       if (!progressed) break;
     }
     return out;
+  }
+
+  /** Fold a newly chosen clip into every other clip's distance-to-the-floor. */
+  _noteChosen(chosen) {
+    if (!chosen.sig?.length) return;
+    const a = chosen.sig;
+    for (const c of this.dataset.clips) {
+      const b = c.sig;
+      if (!b || b.length !== a.length) continue;
+      let s = 0;
+      for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
+      const prev = this._far.get(c.id);
+      if (prev === undefined || s < prev) this._far.set(c.id, s);
+    }
   }
 
   get pickables() { return this.humanoids.map((h) => h.proxy); }

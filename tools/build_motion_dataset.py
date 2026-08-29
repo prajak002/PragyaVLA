@@ -174,6 +174,45 @@ def motion_score(T, ja, bp):
     }
 
 
+# The 23 columns the app's G1 can actually drive, in the 29-DoF order. The six
+# it cannot (waist roll/pitch, both wrist pitch/yaw) are left out of the pose
+# signature for the same reason they are left out of the rig: they do not reach
+# the machine, so they must not influence which motions are chosen for it.
+DRIVEN = list(range(0, 13)) + [15, 16, 17, 18, 19] + [22, 23, 24, 25, 26]
+
+
+def pose_signature(T, ja):
+    """
+    A compact description of WHAT A CLIP LOOKS LIKE, so the floor can be filled
+    with motions that differ from each other rather than with whichever ones
+    scored highest.
+
+    Ranking by liveliness alone fills the floor from one corner of the corpus:
+    every pick is a big, fast, whole-body motion, and a hundred of those read as
+    a hundred robots doing the same thing even though no two streams are equal.
+    The quiet takes that carry the clearest meaning — a wave, a bow, a punch —
+    are exactly the ones a liveliness ranking never reaches.
+
+    Two numbers per driven joint: where the joint SITS (its mean) and how far it
+    TRAVELS (its range). Together they separate a kick from a wave from a
+    crouch, which is all the selector needs, and they cost 46 floats per clip
+    rather than a whole resampled stream.
+    """
+    J = 29
+    sig = []
+    for j in DRIVEN:
+        col = ja[j::J]
+        lo = hi = col[0]
+        total = 0.0
+        for v in col:
+            if v < lo: lo = v
+            if v > hi: hi = v
+            total += v
+        sig.append(round(total / max(1, T), 3))
+        sig.append(round(hi - lo, 3))
+    return sig
+
+
 def pack(T, ja, bp, bq):
     """
     Structure-of-arrays so the browser can decode each block in one pass.
@@ -334,6 +373,7 @@ def main():
                 'url': r['npz_url'],
             },
             'motion': metrics,
+            'sig': pose_signature(T, ja),
             'score': metrics['score'],
             'travelM': round(travel, 3),
             'rootHeightM': [round(min(zs), 3), round(max(zs), 3)],

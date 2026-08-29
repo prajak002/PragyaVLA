@@ -13,8 +13,8 @@ import { BRAND, wordmarkAlpha } from './Brand.js';
 
 export const PALETTE = {
   ink: '#0b0d10',
-  floor: '#c6c9cd',
-  floorLine: '#9aa0a8',
+  floor: '#475569',
+  floorLine: '#7b8794',
   floorMark: '#c8b273',
   wall: '#d0d3d7',
   panel: '#171a1f',
@@ -68,7 +68,7 @@ export function floorTextures(size = 1024) {
     x.beginPath(); x.moveTo(p, 0); x.lineTo(p, size); x.stroke();
     x.beginPath(); x.moveTo(0, p); x.lineTo(size, p); x.stroke();
   }
-  x.strokeStyle = 'rgba(255,255,255,0.05)'; x.lineWidth = 1;
+  x.strokeStyle = 'rgba(255,255,255,0.10)'; x.lineWidth = 1;
   for (let i = 0; i <= 2; i++) {
     const p = (i * size) / 2 + 2;
     x.beginPath(); x.moveTo(p, 0); x.lineTo(p, size); x.stroke();
