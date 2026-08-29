@@ -167,7 +167,15 @@ console.log(`language chips: ${langs.chips}, instruction renders: ${JSON.stringi
   await probe('bay');
   await page.evaluate(() => {
     const x = window.__pragya, h = x.troupe.humanoids[9];
-    x.select(h); x.director.flyTo(x.director.humanoidFraming(h), { duration: 0.01 });
+    x.select(h);
+    x.director.flyTo(x.director.humanoidFraming(h), { duration: 0.01 });
+    // FOLLOW it, do not just frame it. The probe waits 3.2s for the overlay to
+    // settle, and a humanoid whose clip travels walks clean out of a fixed
+    // framing in that time — every anchor culls and the probe reports drawn=0
+    // for a layout that is working. Which humanoid this is depends on the floor
+    // plan, so the check was passing or failing on whether slot 9 happened to
+    // hold a stationary clip.
+    x.director.followHumanoid(h);
   });
   await probe('humanoid');
   await page.evaluate(() => window.__pragya.annotations.setDensity('all'));

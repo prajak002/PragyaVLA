@@ -28,11 +28,26 @@ export class CompareStage {
     this.app = app;
     this.active = null;      // { kind, entries }
     this._borrowed = [];
+    /** humanoid -> the clip it was executing before it was borrowed. */
+    this._homeClips = new Map();
   }
 
   get isActive() { return !!this.active; }
 
   /** Take N humanoids without disturbing the zones more than necessary. */
+  /**
+   * Remember what a borrowed humanoid was executing, so it can be given back.
+   *
+   * A comparison REASSIGNS the clip, not just the position. `end()` used to
+   * restore only the stage, so every humanoid pulled onto the carpet went home
+   * still carrying whatever clip the comparison had handed it — permanently off
+   * the curated floor plan, and off it silently, because clip and instruction
+   * move together and the panel looks perfectly consistent afterwards.
+   */
+  _remember(h) {
+    if (!this._homeClips.has(h)) this._homeClips.set(h, h.clip);
+  }
+
   _borrow(n) {
     // Prefer humanoids from different zones, so no single bay empties out.
     const byZone = new Map();
@@ -82,6 +97,7 @@ export class CompareStage {
     const entries = [];
     for (let i = 0; i < list.length; i++) {
       const h = list[i];
+      this._remember(h);
       await this.app.troupe.assign(h, clips[i]);
       h.t = 0;
       h.setPlate(clips[i].semanticAction.replace(/_/g, ' '), clips[i].package,
@@ -104,6 +120,7 @@ export class CompareStage {
     const entries = [];
     for (let i = 0; i < list.length; i++) {
       const h = list[i];
+      this._remember(h);
       await this.app.troupe.assign(h, clip);
       h.setLanguage(available[i].language);
       h.t = 0;                                  // one clock: the point of the view
@@ -132,6 +149,7 @@ export class CompareStage {
     for (let i = 0; i < list.length && i < set.length; i++) {
       const h = list[i];
       const { language, clip } = set[i];
+      this._remember(h);
       await this.app.troupe.assign(h, clip);
       h.setLanguage(language);
       const ins = d.instruction(clip, language);
@@ -172,6 +190,13 @@ export class CompareStage {
       h.restoreStage();
       h.hidePlate();
     }
+    // Give every borrowed humanoid its own clip back, not just its own patch of
+    // floor. Done after the stages so a failed reload cannot strand a humanoid
+    // on the carpet.
+    for (const [h, clip] of this._homeClips) {
+      if (clip && h.clip !== clip) this.app.troupe.assign(h, clip);
+    }
+    this._homeClips.clear();
     this._borrowed = [];
     if (this.active) {
       this.active = null;

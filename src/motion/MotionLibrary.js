@@ -93,9 +93,24 @@ export class MotionLibrary {
 
     const binPath = clip.sources?.g1Bin;
     if (this.has(binPath)) {
-      try {
-        motion = await loadG1Bin(this.root + binPath, clip);
-      } catch (e) { this.errors.push({ clip: clip.id, path: binPath, error: e.message }); }
+      // A RESIDENT RECORDING IS NEVER SUBSTITUTED. Synthesis exists for corpora
+      // that ship no joint data; when the joint stream is right there and the
+      // fetch merely failed, quietly inventing a motion is the worst outcome
+      // available — the panel goes on showing a real instruction while the
+      // robot performs something nobody recorded, and nothing on screen says
+      // so. One retry for a dropped request, then fail and say which clip.
+      for (let attempt = 0; attempt < 2 && !motion; attempt++) {
+        try {
+          motion = await loadG1Bin(this.root + binPath, clip);
+        } catch (e) {
+          this.errors.push({ clip: clip.id, path: binPath, error: e.message, attempt });
+          if (attempt === 1) {
+            throw new Error(
+              `recorded motion for clip ${clip.id} (${binPath}) is resident but did not load: `
+              + `${e.message}. Refusing to substitute a synthesized motion under its instruction.`);
+          }
+        }
+      }
     }
 
     const g1Path = clip.sources?.g1Csv;
