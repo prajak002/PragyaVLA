@@ -38,6 +38,10 @@ export class Dataset {
     this.clips = doc.clips;
 
     this.byId = new Map(this.clips.map((c) => [c.id, c]));
+    // Keyed by the preview video's filename, because that is what the
+    // instruction->video map names. It is the map's only unambiguous key: clip
+    // ids are the corpus's own and captions are prose.
+    this.byPreview = new Map(this.clips.map((c) => [c.sources?.preview, c]));
     this.byPackage = new Map();
     for (const p of this.packages) {
       this.byPackage.set(p.name, this.clips.filter((c) => c.package === p.name));
@@ -58,6 +62,9 @@ export class Dataset {
   }
 
   clip(id) { return this.byId.get(id) || null; }
+
+  /** The clip a row of the instruction->video map refers to, by video filename. */
+  clipByVideo(video) { return this.byPreview.get(video) || null; }
 
   /**
    * The language a clip was actually captioned in. Every clip also carries an

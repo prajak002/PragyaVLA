@@ -16,6 +16,12 @@
  */
 import { Vector3 } from 'three';
 
+/**
+ * Fallback platform size, used only if no floor plan states one. The real
+ * counts come from public/data/floor.json, which is picked by hand and gives
+ * each language as many humanoids as it has chosen motions — they are not
+ * equal, and padding them to equal would mean inventing motions.
+ */
 export const PER_PLATFORM = 20;    // humanoids per language
 export const GRID_COLS = 5;        // across the platform
 export const CELL = 2.55;          // spacing, metres — legible but still a group
@@ -42,12 +48,22 @@ const LANG_ACCENT = {
   en: '#5fd0c4', hi: '#e0a44f', bn: '#7ea6e0', ta: '#b98ed0', te: '#6fbf7a',
 };
 
-export function buildLanguageLayout(dataset, { perPlatform = PER_PLATFORM } = {}) {
-  const languages = dataset.languages;
+/**
+ * @param {object} dataset
+ * @param {{perPlatform?: number, counts?: Map<string, number>}} opts
+ *   `counts` gives each language its own platform size. A language absent from
+ *   it gets no platform at all rather than an empty one — a signed platform
+ *   with nothing standing on it reads as a loading failure.
+ */
+export function buildLanguageLayout(dataset, { perPlatform = PER_PLATFORM, counts = null } = {}) {
+  const languages = counts
+    ? dataset.languages.filter((l) => (counts.get(l.id) || 0) > 0)
+    : dataset.languages;
   const n = languages.length;
-  const rows = Math.ceil(perPlatform / GRID_COLS);
 
   const columns = languages.map((lang, i) => {
+    const size = counts ? counts.get(lang.id) : perPlatform;
+    const rows = Math.ceil(size / GRID_COLS);
     // Start at the far side and go clockwise, so the opening top-down shot has
     // the source language ahead and the ring reads left-to-right beneath it.
     const angle = -Math.PI / 2 + (i / n) * Math.PI * 2;
@@ -58,7 +74,7 @@ export function buildLanguageLayout(dataset, { perPlatform = PER_PLATFORM } = {}
     const slots = [];
     const spanX = (GRID_COLS - 1) * CELL;
     const spanZ = (rows - 1) * CELL;
-    for (let k = 0; k < perPlatform; k++) {
+    for (let k = 0; k < size; k++) {
       const c = k % GRID_COLS;
       const r = Math.floor(k / GRID_COLS);
       // Platform-local, then rotated into world with three's own convention.
@@ -88,7 +104,7 @@ export function buildLanguageLayout(dataset, { perPlatform = PER_PLATFORM } = {}
       width: spanX,
       depth: spanZ,
       slots,
-      count: perPlatform,
+      count: size,
       /** Where the platform's sign stands, at its outer edge. */
       sign: new Vector3(
         Math.cos(angle) * (RING_RADIUS + PLATFORM / 2 + 0.6),
@@ -102,7 +118,7 @@ export function buildLanguageLayout(dataset, { perPlatform = PER_PLATFORM } = {}
     columns,
     languages,
     perPlatform,
-    total: perPlatform * n,
+    total: columns.reduce((t, c) => t + c.count, 0),
     arenaRadius: ARENA_RADIUS,
     fenceRadius: FENCE_RADIUS,
     ringRadius: RING_RADIUS,

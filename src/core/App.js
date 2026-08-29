@@ -20,6 +20,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
 import { Dataset } from '../data/Dataset.js';
+import { loadFloorPlan } from '../data/FloorPlan.js';
 import { MotionLibrary } from '../motion/MotionLibrary.js';
 import { buildLanguageLayout } from '../world/LanguageLayout.js';
 import { Lab } from '../world/Lab.js';
@@ -124,7 +125,11 @@ export class App {
     this.brand = await loadBrand();
 
     p(0.24, 'laying out language columns');
-    this.layout = buildLanguageLayout(this.dataset, { perPlatform: PER_PLATFORM });
+    // The floor is the hand-picked plan, so the platforms are sized by it —
+    // each language gets exactly as many humanoids as it has chosen motions.
+    this.plan = await loadFloorPlan(this.dataset);
+    const counts = new Map([...this.plan.byLanguage].map(([id, c]) => [id, c.length]));
+    this.layout = buildLanguageLayout(this.dataset, { perPlatform: PER_PLATFORM, counts });
 
     // ---- world -----------------------------------------------------------
     p(0.34, 'building the lab');
@@ -145,6 +150,7 @@ export class App {
     p(0.72, `instancing ${this.layout.total} humanoids`);
     this.troupe = new Troupe({
       layout: this.layout, dataset: this.dataset, library: this.library, model: g1,
+      plan: this.plan,
     });
     await this.troupe.build();
     scene.add(this.troupe.group);
