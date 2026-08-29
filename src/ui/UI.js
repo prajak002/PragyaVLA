@@ -322,7 +322,6 @@ export class UI {
         'aria-current': String(app.activeZone === c),
         onclick: () => { app.focusZone(c); this.renderSheet(); },
       },
-        el('span', { class: 'n', text: String(c.count) }),
         el('div', { class: 't', lang: c.id, text: `${c.nativeName} · ${c.name}` }),
         el('div', { class: 'm', text: c.isSource ? 'source language' : 'recorded instructions' }));
       item.style.borderLeftColor = c.accent;
@@ -727,7 +726,6 @@ export class UI {
         'aria-current': String(app.activeZone === c),
         onclick: () => { app.focusZone(c); this.renderSheet(); },
       },
-        el('span', { class: 'n', text: String(c.count) }),
         el('div', { class: 't', lang: c.id, text: `${c.nativeName} · ${c.name}` }),
         el('div', { class: 'm', text: c.isSource ? 'source language' : 'recorded instructions' }));
       item.style.borderLeftColor = c.accent;
